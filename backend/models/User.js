@@ -43,10 +43,17 @@ const userSchema = new mongoose.Schema({
   role: { type: String, enum: ['user', 'admin', 'partner'], default: 'user' },
   adminRole: {
     type: String,
-    enum: ['super_admin', 'operations_admin', 'finance_admin', 'support_admin'],
+    enum: ['super_admin', 'operations_admin', 'finance_admin', 'finance_viewer', 'refund_operator', 'refund_approver', 'reconciliation_admin', 'settlement_admin', 'bank_verifier', 'support_admin', 'data_protection_officer'],
     default: 'super_admin',
   },
   isSuspended: { type: Boolean, default: false, index: true },
+  accountDeletionStatus: {
+    type: String,
+    enum: ['requested', 'in_review', 'action_required', 'blocked_pending_policy', 'processing', 'ready_for_deletion', null],
+    default: null,
+  },
+  accountDeletionRequestedAt: Date,
+  deletedAt: { type: Date, default: null, index: true },
   suspensionReason: { type: String, default: '' },
   suspendedAt: Date,
   suspendedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -75,6 +82,10 @@ const userSchema = new mongoose.Schema({
     account_number: String,
     ifsc_code: String,
     verified: { type: Boolean, default: true },
+    // Missing status preserves legacy verified accounts; new submissions set pending explicitly.
+    verificationStatus: { type: String, enum: ['pending', 'verified', 'unverified'] },
+    verifiedAt: Date,
+    verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     updatedAt: Date,
   },
   payoutSettlement: {
@@ -100,9 +111,12 @@ const userSchema = new mongoose.Schema({
         default: 'other',
       },
       url: String,
+      publicId: String,
+      resourceType: { type: String, enum: ['image', 'raw', 'video'] },
+      format: String,
       mimeType: String,
       sizeBytes: { type: Number, default: 0 },
-      storage: { type: String, enum: ['cloudinary', 'local', 'external'], default: 'external' },
+      storage: { type: String, enum: ['cloudinary_private', 'cloudinary', 'local', 'external'], default: 'external' },
       uploadedAt: Date,
     },
   ],
@@ -132,5 +146,10 @@ userSchema.methods.matchPassword = async function (entered) {
   if (!this.password) return false;
   return await bcrypt.compare(entered, this.password);
 };
+
+// Prevent concurrent OAuth sign-ins from creating duplicate Google subjects.
+// Before deploying this index, inspect existing data for duplicate non-empty
+// googleId values and resolve any duplicates through an approved data plan.
+userSchema.index({ googleId: 1 }, { unique: true, sparse: true, name: 'google_subject_unique' });
 
 module.exports = mongoose.model('User', userSchema);

@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle, Clock, Download, Eye, FileText, Mail, Phone, Search, User, X, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, resolveBackendAssetUrl, withAuth } from '@/lib/api';
+import { api, withAuth } from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/apiError';
 import { useAuthStore } from '@/store/authStore';
 import RecordPagination, { useRecordPagination } from '@/components/shared/RecordPagination';
+import { downloadBlob, fetchPartnerDocument } from '@/lib/partnerDocuments';
 
 type PartnerStatus = 'pending' | 'approved' | 'rejected' | 'correction_required';
 
 type PartnerDocument = {
+  id?: string;
   name?: string;
   originalName?: string;
   type?: string;
   mimeType?: string;
   sizeBytes?: number;
   storage?: string;
-  url?: string;
   uploadedAt?: string;
 };
 
@@ -68,13 +69,13 @@ const normalizePartner = (value: unknown): PartnerUser => {
   const partnerStatus: PartnerStatus = status === 'approved' || status === 'rejected' || status === 'correction_required' ? status : 'pending';
   const docs = Array.isArray(obj.partnerDocuments)
     ? obj.partnerDocuments.filter(isRecord).map((doc) => ({
+      id: getString(doc, 'id') || getString(doc, '_id'),
       name: getString(doc, 'name') || 'Document',
       originalName: getString(doc, 'originalName') || undefined,
       type: getString(doc, 'type') || 'other',
       mimeType: getString(doc, 'mimeType') || '',
       sizeBytes: typeof doc.sizeBytes === 'number' ? doc.sizeBytes : Number(doc.sizeBytes || 0) || undefined,
       storage: getString(doc, 'storage') || undefined,
-      url: getString(doc, 'url'),
       uploadedAt: getString(doc, 'uploadedAt'),
     }))
     : [];
@@ -104,19 +105,14 @@ const statusBadge = (status: PartnerStatus) => {
   return 'bg-brand-saffron/10 text-brand-saffron';
 };
 
-const getDocumentKind = (doc: PartnerDocument, url: string) => {
+const getDocumentKind = (doc: PartnerDocument) => {
   const mime = String(doc.mimeType || '').toLowerCase();
-  const cleanUrl = url.split('?')[0] || '';
-  if (mime.startsWith('image/') || /^data:image\//i.test(url) || /\.(png|jpe?g|webp|gif)$/i.test(cleanUrl)) return 'image';
-  if (mime === 'application/pdf' || /^data:application\/pdf/i.test(url) || /\.pdf$/i.test(cleanUrl)) return 'pdf';
-  if (mime.includes('word') || /\.(docx?|rtf)$/i.test(cleanUrl)) return 'office';
+  const fileName = String(doc.originalName || doc.name || '');
+  if (mime.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(fileName)) return 'image';
+  if (mime === 'application/pdf' || /\.pdf$/i.test(fileName)) return 'pdf';
+  if (mime.includes('word') || /\.(docx?|rtf)$/i.test(fileName)) return 'office';
   return 'file';
 };
-
-const getOfficeViewerUrl = (url: string) =>
-  /^https?:\/\//i.test(url)
-    ? `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(url)}`
-    : '';
 
 const ManagePartners = () => {
   const token = useAuthStore((s) => s.token);
@@ -131,8 +127,19 @@ const ManagePartners = () => {
     if (!token) return;
     try {
       setIsLoading(true);
-      const res = await api.get('/users', withAuth(token));
-      const users = Array.isArray(res.data?.data) ? res.data.data : [];
+      const first = await api.get('/partner/admin/partners-directory', {
+        ...withAuth(token),
+        params: { status: 'all', page: 1, limit: 100 },
+      });
+      const users = Array.isArray(first.data?.data) ? [...first.data.data] : [];
+      const pages = Math.max(1, Number(first.data?.pagination?.pages || 1));
+      for (let page = 2; page <= pages; page += 1) {
+        const next = await api.get('/partner/admin/partners-directory', {
+          ...withAuth(token),
+          params: { status: 'all', page, limit: 100 },
+        });
+        if (Array.isArray(next.data?.data)) users.push(...next.data.data);
+      }
       setPartners(users.filter((u) => isRecord(u) && u.role === 'partner').map(normalizePartner));
     } catch (err: unknown) {
       toast.error(getApiErrorMessage(err, 'Failed to load partners'));
@@ -181,10 +188,30 @@ const ManagePartners = () => {
     }
   };
 
-  const openViewer = (doc: PartnerDocument, index: number) => {
-    const url = resolveBackendAssetUrl(doc.url);
-    setViewer({ doc, url, kind: getDocumentKind(doc, url), index });
+  const openViewer = async (partnerId: string, doc: PartnerDocument, index: number) => {
+    if (!token || !doc.id) return toast.error('This document is missing its secure reference.');
+    try {
+      const blob = await fetchPartnerDocument(partnerId, doc.id, token);
+      const url = URL.createObjectURL(blob);
+      setViewer({ doc, url, kind: getDocumentKind(doc), index });
+    } catch (err: unknown) {
+      toast.error(getApiErrorMessage(err, 'Unable to open this document'));
+    }
   };
+
+  const downloadDocument = async (partnerId: string, doc: PartnerDocument, index: number) => {
+    if (!token || !doc.id) return toast.error('This document is missing its secure reference.');
+    try {
+      const blob = await fetchPartnerDocument(partnerId, doc.id, token);
+      downloadBlob(blob, doc.name || `partner-document-${index + 1}`);
+    } catch (err: unknown) {
+      toast.error(getApiErrorMessage(err, 'Unable to download this document'));
+    }
+  };
+
+  useEffect(() => () => {
+    if (viewer?.url) URL.revokeObjectURL(viewer.url);
+  }, [viewer?.url]);
 
   return (
     <div className="space-y-6">
@@ -337,12 +364,11 @@ const ManagePartners = () => {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {selected.partnerDocuments.map((doc, index) => {
-                    const url = resolveBackendAssetUrl(doc.url);
-                    const kind = getDocumentKind(doc, url);
+                    const kind = getDocumentKind(doc);
                     return (
-                      <div key={`${doc.url}-${index}`} className="rounded-xl border border-border overflow-hidden bg-background">
+                      <div key={`${doc.id || doc.name}-${index}`} className="rounded-xl border border-border overflow-hidden bg-background">
                         {kind === 'image' ? (
-                          <img src={url} alt={doc.name || 'Document'} className="w-full h-32 object-cover border-b border-border" />
+                          <div className="flex h-32 items-center justify-center border-b border-border bg-muted/30"><FileText size={32} className="text-brand-crimson" /><span className="ml-2 font-body text-xs">Private image document</span></div>
                         ) : kind === 'pdf' ? (
                           <div className="flex h-32 flex-col items-center justify-center border-b border-border bg-muted/30 text-center">
                             <FileText size={32} className="text-brand-crimson" />
@@ -363,12 +389,12 @@ const ManagePartners = () => {
                           <p className="font-body text-xs text-muted-foreground">{getDocumentLabel(doc.type)} - {doc.mimeType || 'file'}{doc.sizeBytes ? ` - ${formatKb(doc.sizeBytes)}` : ''}</p>
                           {doc.storage && <p className="font-body text-[11px] text-muted-foreground">Storage: {doc.storage}</p>}
                           <div className="flex flex-wrap gap-2 mt-3">
-                            <button type="button" onClick={() => openViewer(doc, index)} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 font-body text-xs hover:bg-muted">
+                            <button type="button" onClick={() => void openViewer(selected.id, doc, index)} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 font-body text-xs hover:bg-muted">
                               <Eye size={12} /> View
                             </button>
-                            <a href={url} download={doc.name || `partner-document-${index + 1}`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 font-body text-xs hover:bg-muted">
+                            <button type="button" onClick={() => void downloadDocument(selected.id, doc, index)} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 font-body text-xs hover:bg-muted">
                               <Download size={12} /> Download
-                            </a>
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -434,8 +460,6 @@ const ManagePartners = () => {
                     </a>
                   </div>
                 </object>
-              ) : viewer.kind === 'office' && getOfficeViewerUrl(viewer.url) ? (
-                <iframe src={getOfficeViewerUrl(viewer.url)} title={viewer.doc.name || 'Legal document'} className="h-[78vh] min-h-[560px] w-full rounded-lg border border-border bg-background" />
               ) : (
                 <div className="mx-auto max-w-xl rounded-xl border border-border bg-background p-8 text-center">
                   <FileText size={42} className="mx-auto mb-3 text-muted-foreground" />

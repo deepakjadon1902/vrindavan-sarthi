@@ -5,7 +5,9 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist"] },
+  // Capacitor sync writes generated bridge files and the Vite bundle here.
+  // They are build outputs, not maintained frontend source.
+  { ignores: ["dist/**", "android/**", "coverage/**"] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

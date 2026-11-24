@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useBookingStore } from '@/store/bookingStore';
-import { User, Camera, Save, X, Mail, Phone, MapPin, Calendar, Shield, CreditCard, ClipboardList, Edit3, Building2, FileText, Upload, Lock, KeyRound, Check } from 'lucide-react';
+import { User, Camera, Save, X, Mail, Phone, MapPin, Calendar, Shield, CreditCard, ClipboardList, Edit3, Building2, FileText, Upload, Lock, KeyRound, Check, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
-import { api, resolveBackendAssetUrl, withAuth } from '@/lib/api';
+import { api, withAuth } from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/apiError';
 import { formatBookingStatus } from '@/lib/bookingStatus';
 import type { PartnerDocumentUpload, User as AuthUser } from '@/types/auth.types';
+import { downloadBlob, fetchPartnerDocument } from '@/lib/partnerDocuments';
 
 const DOCUMENT_TYPES = [
   { value: 'aadhar_card', label: 'Aadhaar Card' },
@@ -52,6 +53,16 @@ const Profile = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSavingPassword, setIsSavingPassword] = useState(false);
   const { createOrUpdatePassword } = useAuthStore();
+
+  const downloadPartnerDocument = async (documentId?: string, fileName?: string) => {
+    if (!token || !user?.id || !documentId) return toast.error('This document is missing its secure reference.');
+    try {
+      const blob = await fetchPartnerDocument(user.id, documentId, token);
+      downloadBlob(blob, fileName || 'partner-document');
+    } catch {
+      toast.error('Unable to download this document. Please try again.');
+    }
+  };
 
   const handleSavePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -419,6 +430,16 @@ NHYtMmgxMnptMC00djJIMjR2LTJoMTJ6Ii8+PC9nPjwvZz48L3N2Zz4=')] opacity-30" />
                 </div>
               </div>
 
+              <div className="mt-8 rounded-xl border border-destructive/30 bg-destructive/5 p-4 sm:p-5">
+                <h4 className="font-heading text-base font-semibold text-foreground">Account deletion</h4>
+                <p className="mt-2 font-body text-sm text-muted-foreground">
+                  Submit a verified deletion request. We review bookings, payments, partner listings and records that may need restricted retention before completing account deletion.
+                </p>
+                <Link to="/delete-account" className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-destructive/40 px-4 py-2 font-body text-sm font-semibold text-destructive hover:bg-destructive/10">
+                  Review deletion and submit request
+                </Link>
+              </div>
+
 
               {user.role === 'partner' && (
                 <>
@@ -520,13 +541,13 @@ NHYtMmgxMnptMC00djJIMjR2LTJoMTJ6Ii8+PC9nPjwvZz48L3N2Zz4=')] opacity-30" />
 
                     <div className="space-y-2">
                       {(user.partnerDocuments || []).map((doc, index) => (
-                        <a key={`${doc.url}-${index}`} href={resolveBackendAssetUrl(doc.url)} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3 py-2 hover:bg-muted/40">
+                        <div key={`${doc.id || doc.name}-${index}`} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3 py-2">
                           <span className="min-w-0">
                             <span className="block font-body text-sm text-foreground truncate">{doc.name || `Document ${index + 1}`}</span>
                             <span className="block font-body text-xs text-muted-foreground">{getDocumentLabel(doc.type)} - {doc.mimeType || 'file'}</span>
                           </span>
-                          <FileText size={16} className="text-muted-foreground flex-shrink-0" />
-                        </a>
+                          <button type="button" onClick={() => void downloadPartnerDocument(doc.id, doc.name)} className="inline-flex items-center gap-1 font-body text-xs text-brand-gold hover:underline"><Download size={14} /> Download</button>
+                        </div>
                       ))}
 
                       {newDocuments.map((doc, index) => (

@@ -22,15 +22,15 @@ const { calculateCancellationRefund } = require('../utils/cancellationPolicy');
 const { buildBookingReceiptPdf } = require('../utils/bookingReceiptPdf');
 const { parseBookingReference } = require('../routes/booking.routes');
 
-const STAGING_URI = process.env.STAGING_MONGO_URI || 'mongodb://127.0.0.1:27018/vrindavan_sarthi_staging';
+const TEST_MONGO_URI = process.env.PHASE_2_1_MONGO_URI || 'mongodb://127.0.0.1:27018/vrindavan_sarthi_test';
 
 test('VRINDAVAN SARTHI — PERSISTENT STAGING OTA ACCEPTANCE SUITE', async (t) => {
   // Safety Guard: Confirm isolation before executing
-  const guard = assertIsolatedStagingEnvironment(STAGING_URI);
+  const guard = assertIsolatedStagingEnvironment(TEST_MONGO_URI);
   assert.equal(guard.isIsolated, true);
-  assert.equal(guard.dbName, 'vrindavan_sarthi_staging');
+  assert.equal(guard.dbName, 'vrindavan_sarthi_test');
 
-  await mongoose.connect(STAGING_URI);
+  await mongoose.connect(TEST_MONGO_URI);
   await ensureIndexesOnce();
 
   const oid = () => new mongoose.Types.ObjectId();
@@ -368,7 +368,7 @@ test('VRINDAVAN SARTHI — PERSISTENT STAGING OTA ACCEPTANCE SUITE', async (t) =
     assert.equal(mongoose.connection.readyState, 0, 'Connection must be closed');
 
     // Reconnect to staging database
-    await mongoose.connect(STAGING_URI);
+    await mongoose.connect(TEST_MONGO_URI);
     assert.equal(mongoose.connection.readyState, 1, 'Connection must be restored');
 
     // Verify records remain intact in staging database

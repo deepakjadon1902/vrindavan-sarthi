@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:android": "vite build --mode android",
+    "android:prepare": "npm run build:android && npm run cap:sync",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
@@ -16,6 +17,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@aparajita/capacitor-secure-storage": "8.0.1",
     "@capacitor/android": "^8.6.2",
     "@capacitor/app": "^8.1.2",
     "@capacitor/browser": "^8.0.5",

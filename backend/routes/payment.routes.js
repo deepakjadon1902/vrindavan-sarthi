@@ -3,7 +3,8 @@ const Booking = require('../models/Booking');
 const Hotel = require('../models/Hotel');
 const RefundOperation = require('../models/RefundOperation');
 const PaymentReconciliation = require('../models/PaymentReconciliation');
-const { protect, optionalProtect, authorize } = require('../middleware/auth');
+const { protect, optionalProtect, authorize, authorizeAdminExplicit } = require('../middleware/auth');
+const { logAdminAction } = require('../utils/adminAuditLogger');
 const { rejectInvalidObjectId } = require('../utils/security');
 const {
   markBookingPaymentPaid,
@@ -37,6 +38,13 @@ const { findBookingForCustomerPayment } = require('../utils/guestBookingAccess')
 const { validateDharamshalaFeeApproval } = require('../utils/dharamshalaLifecycle');
 const { createDharamshalaFeeSnapshot } = require('../services/refundCalculationService');
 const router = express.Router();
+
+const sanitizeFinanceRecord = (value) => {
+  const record = value?.toObject ? value.toObject() : { ...(value || {}) };
+  delete record.providerResponseMetadata;
+  delete record.lastError;
+  return record;
+};
 
 router.param('id', (req, res, next, id) => {
   if (rejectInvalidObjectId(res, id, 'payment id')) return;
@@ -328,7 +336,7 @@ router.post('/razorpay/webhook', async (req, res) => {
   }
 });
 
-router.get('/all', protect, authorize('admin'), async (req, res) => {
+router.get('/all', protect, authorizeAdminExplicit('view_finance'), async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
     const limitRaw = Number(req.query?.limit || 0);
@@ -339,6 +347,15 @@ router.get('/all', protect, authorize('admin'), async (req, res) => {
       .limit(limit)
       .select('bookingId bookingType itemName userName userPhone userEmail totalAmount advanceAmount paymentMethod paymentProvider paymentStatus bookingStatus razorpayOrderId razorpayPaymentId partnerId partnerName createdAt')
       .lean();
+    const auditEntry = await logAdminAction({
+      actor: req.user,
+      action: 'payment_records_accessed',
+      targetEntityType: 'payment_directory',
+      reason: 'Authorized payment records retrieval',
+      metadata: { recordCount: bookings.length },
+      req,
+    });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment data access audit is temporarily unavailable' });
     res.json({ success: true, data: bookings });
   } catch (err) { res.status(err.statusCode || 500).json({ success: false, message: err.statusCode ? err.message : 'Payment verification failed' }); }
 });
@@ -358,7 +375,7 @@ router.get('/partner', protect, authorize('partner'), async (req, res) => {
   } catch (err) { res.status(err.statusCode || 500).json({ success: false, message: err.statusCode ? err.message : 'Payment rejection failed' }); }
 });
 
-router.get('/reconciliation', protect, authorize('admin'), async (req, res) => {
+router.get('/reconciliation', protect, authorizeAdminExplicit('view_reconciliation'), async (req, res) => {
   try {
     const query = {};
     for (const [param, field] of [
@@ -386,26 +403,38 @@ router.get('/reconciliation', protect, authorize('admin'), async (req, res) => {
       .sort({ updatedAt: -1 })
       .skip(skip)
       .limit(limit)
+      .select('-providerResponseMetadata')
       .lean();
+    const auditEntry = await logAdminAction({
+      actor: req.user,
+      action: 'payment_reconciliation_accessed',
+      targetEntityType: 'payment_reconciliation_directory',
+      reason: 'Authorized payment reconciliation list retrieval',
+      metadata: { recordCount: records.length },
+      req,
+    });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment reconciliation audit is temporarily unavailable' });
     res.json({ success: true, data: records });
   } catch (err) {
     res.status(err.statusCode || 500).json({ success: false, message: err.statusCode ? err.message : 'Payment reconciliation lookup failed' });
   }
 });
 
-router.get('/reconciliation/:reconciliationId', protect, authorize('admin'), async (req, res) => {
+router.get('/reconciliation/:reconciliationId', protect, authorizeAdminExplicit('view_reconciliation'), async (req, res) => {
   try {
     const id = String(req.params.reconciliationId || '');
     if (rejectInvalidObjectId(res, id, 'payment reconciliation id')) return;
-    const record = await PaymentReconciliation.findById(id).lean();
+    const record = await PaymentReconciliation.findById(id).select('-providerResponseMetadata').lean();
     if (!record) return res.status(404).json({ success: false, message: 'Payment reconciliation not found' });
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_reconciliation_accessed', targetEntityType: 'payment_reconciliation', targetEntityId: record._id, reason: 'Authorized payment reconciliation detail retrieval', req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment reconciliation audit is temporarily unavailable' });
     res.json({ success: true, data: record });
   } catch (err) {
     res.status(err.statusCode || 500).json({ success: false, message: err.statusCode ? err.message : 'Payment reconciliation lookup failed' });
   }
 });
 
-router.post('/reconciliation/:reconciliationId/retry', protect, authorize('admin'), async (req, res) => {
+router.post('/reconciliation/:reconciliationId/retry', protect, authorizeAdminExplicit('manage_reconciliation'), async (req, res) => {
   try {
     const id = String(req.params.reconciliationId || '');
     if (rejectInvalidObjectId(res, id, 'payment reconciliation id')) return;
@@ -414,6 +443,8 @@ router.post('/reconciliation/:reconciliationId/retry', protect, authorize('admin
     if (['resolved', 'processing'].includes(String(record.reconciliationStatus || ''))) {
       return res.status(409).json({ success: false, message: 'Payment reconciliation cannot be retried in its current state' });
     }
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_reconciliation_updated', targetEntityType: 'payment_reconciliation', targetEntityId: record._id, beforeState: { status: record.reconciliationStatus }, afterState: { status: 'pending', action: 'retry' }, req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment reconciliation audit is temporarily unavailable' });
     record.reconciliationStatus = 'pending';
     record.nextCheckAt = new Date();
     record.failureReason = undefined;
@@ -424,13 +455,13 @@ router.post('/reconciliation/:reconciliationId/retry', protect, authorize('admin
       targetId,
       paymentId: record.paymentId,
     });
-    res.json({ success: true, data: record, queued });
+    res.json({ success: true, data: sanitizeFinanceRecord(record), queued });
   } catch (err) {
     res.status(err.statusCode || 500).json({ success: false, message: err.statusCode ? err.message : 'Payment reconciliation retry failed' });
   }
 });
 
-router.post('/reconciliation/:reconciliationId/resolve', protect, authorize('admin'), async (req, res) => {
+router.post('/reconciliation/:reconciliationId/resolve', protect, authorizeAdminExplicit('manage_reconciliation'), async (req, res) => {
   try {
     const id = String(req.params.reconciliationId || '');
     if (rejectInvalidObjectId(res, id, 'payment reconciliation id')) return;
@@ -443,48 +474,56 @@ router.post('/reconciliation/:reconciliationId/resolve', protect, authorize('adm
     if (record.reconciliationStatus === 'resolved') {
       return res.status(409).json({ success: false, message: 'Resolved reconciliation cannot be manually changed' });
     }
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_reconciliation_updated', targetEntityType: 'payment_reconciliation', targetEntityId: record._id, beforeState: { status: record.reconciliationStatus }, afterState: { status: 'ignored', action }, reason: 'Authorized admin resolved reconciliation as ignored', req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment reconciliation audit is temporarily unavailable' });
     record.reconciliationStatus = 'ignored';
     record.reason = String(req.body?.reason || 'admin_ignored_reconciliation').slice(0, 300);
     record.resolvedAt = new Date();
     record.nextCheckAt = undefined;
     await record.save();
-    res.json({ success: true, data: record });
+    res.json({ success: true, data: sanitizeFinanceRecord(record) });
   } catch (err) {
     res.status(err.statusCode || 500).json({ success: false, message: err.statusCode ? err.message : 'Payment reconciliation resolution failed' });
   }
 });
 
-router.get('/refunds/reconciliation', protect, authorize('admin'), async (req, res) => {
+router.get('/refunds/reconciliation', protect, authorizeAdminExplicit('view_refunds'), async (req, res) => {
   try {
     const operations = await RefundOperation.find({
       status: 'reconciliation_required',
-    }).sort({ updatedAt: -1 }).limit(100).lean();
+    }).sort({ updatedAt: -1 }).limit(100).select('-providerResponseMetadata -lastError').lean();
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'refund_records_accessed', targetEntityType: 'refund_reconciliation_directory', reason: 'Authorized refund reconciliation list retrieval', metadata: { recordCount: operations.length }, req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Refund data access audit is temporarily unavailable' });
     res.json({ success: true, data: operations });
   } catch (err) {
     res.status(err.statusCode || 500).json({ success: false, message: err.statusCode ? err.message : 'Refund reconciliation lookup failed' });
   }
 });
 
-router.post('/refunds/:refundOperationId/reconcile', protect, authorize('admin'), async (req, res) => {
+router.post('/refunds/:refundOperationId/reconcile', protect, authorizeAdminExplicit('manage_reconciliation'), async (req, res) => {
   try {
     const id = String(req.params.refundOperationId || '');
     if (rejectInvalidObjectId(res, id, 'refund operation id')) return;
     const operation = await RefundOperation.findById(id);
     if (!operation) return res.status(404).json({ success: false, message: 'Refund operation not found' });
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'refund_operation_updated', targetEntityType: 'refund_operation', targetEntityId: operation._id, beforeState: { status: operation.status }, afterState: { action: 'reconcile' }, req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Refund operation audit is temporarily unavailable' });
     const reconciled = await reconcileRefundOperation(operation);
-    res.json({ success: true, data: reconciled });
+    res.json({ success: true, data: sanitizeFinanceRecord(reconciled) });
   } catch (err) {
     res.status(err.statusCode || 500).json({ success: false, message: err.statusCode ? err.message : 'Refund reconciliation failed' });
   }
 });
 
-router.put('/:id/verify', protect, authorize('admin'), async (req, res) => {
+router.put('/:id/verify', protect, authorizeAdminExplicit('approve_payments'), async (req, res) => {
   try {
     const existing = await Booking.findById(req.params.id);
     if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
     if (existing.paymentProvider === 'razorpay') {
       return res.status(400).json({ success: false, message: 'Razorpay payments are verified automatically by server/webhook.' });
     }
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_manually_verified', targetEntityType: 'booking', targetEntityId: existing._id, beforeState: { paymentStatus: existing.paymentStatus }, afterState: { paymentStatus: 'paid' }, reason: 'Manual UPI payment verified by admin', req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment verification audit is temporarily unavailable' });
     const booking = await markBookingPaymentPaid(existing, {
       paymentProvider: 'manual_upi',
       actorId: req.user._id,
@@ -497,13 +536,15 @@ router.put('/:id/verify', protect, authorize('admin'), async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.put('/:id/reject', protect, authorize('admin'), async (req, res) => {
+router.put('/:id/reject', protect, authorizeAdminExplicit('approve_payments'), async (req, res) => {
   try {
     const existing = await Booking.findById(req.params.id);
     if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
     if (existing.paymentProvider === 'razorpay') {
       return res.status(400).json({ success: false, message: 'Razorpay payments are updated automatically by server/webhook.' });
     }
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_manually_rejected', targetEntityType: 'booking', targetEntityId: existing._id, beforeState: { paymentStatus: existing.paymentStatus }, afterState: { paymentStatus: 'rejected' }, reason: 'Manual UPI payment rejected by admin', req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment rejection audit is temporarily unavailable' });
     const booking = await markBookingPaymentFailed(existing, {
       paymentProvider: 'manual_upi',
       status: 'rejected',

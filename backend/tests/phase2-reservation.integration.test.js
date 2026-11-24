@@ -34,99 +34,125 @@ const {
   tryReserveRoomUnitsForBooking,
 } = require('../utils/reservationLifecycle');
 const { enumerateDatesUTC, parseDateOnlyToUTC } = require('../utils/date');
+const { TEST_DB_NAME, validateTestMongoTarget } = require('./helpers/testMongoTarget');
+const { createTestRunOwnership } = require('./helpers/testRunOwnership');
+const { withTestRunBookingScope } = require('./helpers/scopedBookingExpiration');
 
-const TEST_DB_NAME = 'vrindavan_sarthi_test';
 const TEST_MONGO_URI = process.env.PHASE_2_1_MONGO_URI;
 const TEST_CONNECT_TIMEOUT_MS = 10_000;
 const TEST_SERVER_SELECTION_TIMEOUT_MS = 15_000;
+const TEST_CONNECT_OPTIONS = Object.freeze({
+  serverSelectionTimeoutMS: TEST_SERVER_SELECTION_TIMEOUT_MS,
+  connectTimeoutMS: TEST_CONNECT_TIMEOUT_MS,
+});
 const TEST_RUN = `phase21-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-const collectionsToClean = [Booking, Hotel, RoomType, RoomUnit, RoomUnitBlock, RoomUnitBookingDay, User];
+const collectionsToIndex = [Booking, Hotel, RoomType, RoomUnit, RoomUnitBlock, RoomUnitBookingDay, User];
+const trackedIds = new Map();
+const trackedWebhookEventIds = new Set();
+const ownership = createTestRunOwnership({
+  runId: TEST_RUN,
+  trackedIds,
+  mongoose,
+});
+const { createOwned, createOwnedMany, saveOwned, trackRelated, registerRunKey, idsFor, ownsId, releaseOwned, clearOwnership } = ownership;
 let setupError = null;
 
-const getConfiguredTestDbName = () => {
-  if (!TEST_MONGO_URI) {
-    throw new Error('PHASE_2_1_MONGO_URI is required for Phase 2.1 Atlas integration tests');
-  }
-  return new URL(TEST_MONGO_URI).pathname.replace('/', '');
+const validateTestTarget = ({ requireConnected = false } = {}) => {
+  validateTestMongoTarget({
+    uri: TEST_MONGO_URI,
+    nodeEnv: process.env.NODE_ENV,
+    nodeTlsRejectUnauthorized: process.env.NODE_TLS_REJECT_UNAUTHORIZED,
+    nodeOptions: process.env.NODE_OPTIONS,
+    connectOptions: TEST_CONNECT_OPTIONS,
+    requireConnected,
+    connectedDbName: mongoose.connection.db?.databaseName,
+  });
 };
 
-const mustUseSafeTestDatabase = () => {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('Refusing Phase 2.1 integration tests with NODE_ENV=production');
-  }
-  const dbName = mongoose.connection.db?.databaseName || getConfiguredTestDbName();
-  if (dbName !== TEST_DB_NAME) {
-    throw new Error(`Refusing destructive cleanup against non-test database: ${dbName}`);
-  }
+const mustUseSafeTestDatabase = () => validateTestTarget({ requireConnected: true });
+
+const expireScoped = (bookingIds, options = {}) => withTestRunBookingScope(
+  { Booking, bookingIds, ownership },
+  () => expirePendingBookings(options)
+);
+
+const collectExactIds = async (Model, filter, evidence) => {
+  if (!filter) return [];
+  const projection = ['_id', ...(evidence?.references || []).map(({ field }) => field), ...(evidence?.runKeyFields || [])];
+  const documents = await Model.find(filter).select(projection.join(' ')).lean();
+  trackRelated(Model, documents, evidence);
+  return documents.map((document) => document._id);
+};
+
+const deleteExactIds = async (Model, ids) => {
+  const requestedIds = [...new Map(ids.map((id) => [String(id), id])).values()];
+  const unownedIds = requestedIds.filter((id) => !ownsId(Model, id));
+  if (unownedIds.length) throw new Error('Refusing test cleanup for ids not owned by this test run');
+  const uniqueIds = requestedIds;
+  if (!uniqueIds.length) return;
+  mustUseSafeTestDatabase();
+  const deletion = await Model.deleteMany({ _id: { $in: uniqueIds } });
+  if (deletion?.acknowledged === false) throw new Error('Cleanup delete was not acknowledged; ownership retained for retry');
+  releaseOwned(Model, uniqueIds);
+};
+
+const deleteRelatedByExactIds = async (Model, filter, evidence) => {
+  const ids = await collectExactIds(Model, filter, evidence);
+  await deleteExactIds(Model, ids);
 };
 
 const cleanup = async () => {
   mustUseSafeTestDatabase();
-  const [users, hotels, roomTypes, bookings] = await Promise.all([
-    User.find({ email: /@phase21\.test$/ }).select('_id').lean(),
-    Hotel.find({ name: /^P21 Hotel / }).select('_id').lean(),
-    RoomType.find({ name: /^P21 / }).select('_id').lean(),
-    Booking.find({
-      $or: [
-        { bookingId: /^P21-/ },
-        { userEmail: /@phase21\.test$/ },
-        { itemName: /^P21 Hotel / },
-      ],
-    }).select('_id').lean(),
-  ]);
-
-  const userIds = users.map((doc) => doc._id);
-  const hotelIds = hotels.map((doc) => doc._id);
-  const roomTypeIds = roomTypes.map((doc) => doc._id);
-  const bookingIds = bookings.map((doc) => doc._id);
-  const roomUnits = await RoomUnit.find({
-    $or: [
-      ...(hotelIds.length ? [{ hotelId: { $in: hotelIds } }] : []),
-      ...(roomTypeIds.length ? [{ roomTypeId: { $in: roomTypeIds } }] : []),
-    ],
-  }).select('_id').lean();
-  const roomUnitIds = roomUnits.map((doc) => doc._id);
-
-  const relatedClauses = [
+  const bookingIds = idsFor(Booking);
+  const hotelIds = idsFor(Hotel);
+  const roomTypeIds = idsFor(RoomType);
+  const roomUnitRefs = [
+    ...(hotelIds.length ? [{ hotelId: { $in: hotelIds } }] : []),
+    ...(roomTypeIds.length ? [{ roomTypeId: { $in: roomTypeIds } }] : []),
+  ];
+  if (roomUnitRefs.length) await collectExactIds(RoomUnit, { $or: roomUnitRefs }, {
+    references: [{ field: 'hotelId', Model: Hotel }, { field: 'roomTypeId', Model: RoomType }],
+  });
+  const roomUnitIds = idsFor(RoomUnit);
+  const relatedInventory = [
     ...(bookingIds.length ? [{ bookingId: { $in: bookingIds } }] : []),
     ...(hotelIds.length ? [{ hotelId: { $in: hotelIds } }] : []),
     ...(roomTypeIds.length ? [{ roomTypeId: { $in: roomTypeIds } }] : []),
     ...(roomUnitIds.length ? [{ roomUnitId: { $in: roomUnitIds } }] : []),
   ];
-
-  if (relatedClauses.length) {
-    const inventoryClauses = relatedClauses.filter((clause) => !clause.bookingId);
-    await Promise.all([
-      RoomUnitBookingDay.deleteMany({ $or: relatedClauses }),
-      ...(inventoryClauses.length ? [RoomUnitBlock.deleteMany({ $or: inventoryClauses })] : []),
-    ]);
+  if (relatedInventory.length) {
+    const inventoryEvidence = { references: [
+      { field: 'bookingId', Model: Booking }, { field: 'hotelId', Model: Hotel },
+      { field: 'roomTypeId', Model: RoomType }, { field: 'roomUnitId', Model: RoomUnit },
+    ] };
+    const dayIds = await collectExactIds(RoomUnitBookingDay, { $or: relatedInventory }, inventoryEvidence);
+    await deleteExactIds(RoomUnitBookingDay, dayIds);
+    const blockRefs = relatedInventory.filter((clause) => !clause.bookingId);
+    if (blockRefs.length) {
+      const blockIds = await collectExactIds(RoomUnitBlock, { $or: blockRefs }, {
+        references: [{ field: 'hotelId', Model: Hotel }, { field: 'roomTypeId', Model: RoomType }, { field: 'roomUnitId', Model: RoomUnit }],
+      });
+      await deleteExactIds(RoomUnitBlock, blockIds);
+    }
+  }
+  if (bookingIds.length) {
+    const refundIds = await collectExactIds(RefundOperation, { bookingId: { $in: bookingIds } }, {
+      references: [{ field: 'bookingId', Model: Booking }],
+    });
+    await deleteExactIds(RefundOperation, refundIds);
+  }
+  if (trackedWebhookEventIds.size) {
+    const webhookIds = await collectExactIds(WebhookEvent, { eventId: { $in: [...trackedWebhookEventIds] } }, {
+      runKeyFields: ['eventId'],
+    });
+    await deleteExactIds(WebhookEvent, webhookIds);
   }
 
-  const parentDeletes = [
-    Booking.deleteMany({
-      $or: [
-        { bookingId: /^P21-/ },
-        { userEmail: /@phase21\.test$/ },
-        { itemName: /^P21 Hotel / },
-      ],
-    }),
-    RoomType.deleteMany({
-      $or: [
-        { name: /^P21 / },
-        ...(hotelIds.length ? [{ hotelId: { $in: hotelIds } }] : []),
-      ],
-    }),
-    Hotel.deleteMany({ name: /^P21 Hotel / }),
-    User.deleteMany({ email: /@phase21\.test$/ }),
-    WebhookEvent.deleteMany({ provider: 'razorpay', eventId: /^evt_phase21/ }),
-    ...(bookingIds.length ? [RefundOperation.deleteMany({ bookingId: { $in: bookingIds } })] : []),
-  ];
-  const roomUnitClauses = [
-    ...(hotelIds.length ? [{ hotelId: { $in: hotelIds } }] : []),
-    ...(roomTypeIds.length ? [{ roomTypeId: { $in: roomTypeIds } }] : []),
-  ];
-  if (roomUnitClauses.length) parentDeletes.push(RoomUnit.deleteMany({ $or: roomUnitClauses }));
-  await Promise.all(parentDeletes);
+  for (const Model of [RoomUnitBookingDay, RoomUnitBlock, WebhookEvent, RefundOperation, Booking, RoomUnit, RoomType, Hotel, User]) {
+    await deleteExactIds(Model, idsFor(Model));
+  }
+  clearOwnership();
+  trackedWebhookEventIds.clear();
 };
 
 const date = (value) => parseDateOnlyToUTC(value);
@@ -174,9 +200,8 @@ const jsonRequest = async (baseUrl, path, { method = 'POST', token, body, header
 };
 
 const createFixture = async ({ rooms = ['101'], partnerHotel = true } = {}) => {
-  const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const partner = await User.create({
-    __phase21: TEST_RUN,
+  const suffix = `${TEST_RUN}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const partner = await createOwned(User, {
     name: `P21 Partner ${suffix}`,
     email: `partner-${suffix}@phase21.test`,
     phone: `9${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
@@ -184,24 +209,21 @@ const createFixture = async ({ rooms = ['101'], partnerHotel = true } = {}) => {
     role: 'partner',
     partnerStatus: 'approved',
   });
-  const customer = await User.create({
-    __phase21: TEST_RUN,
+  const customer = await createOwned(User, {
     name: `P21 Customer ${suffix}`,
     email: `customer-${suffix}@phase21.test`,
     phone: `8${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
     password: 'not-used',
     role: 'user',
   });
-  const admin = await User.create({
-    __phase21: TEST_RUN,
+  const admin = await createOwned(User, {
     name: `P21 Admin ${suffix}`,
     email: `admin-${suffix}@phase21.test`,
     phone: `7${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
     password: 'not-used',
     role: 'admin',
   });
-  const hotel = await Hotel.create({
-    __phase21: TEST_RUN,
+  const hotel = await createOwned(Hotel, {
     name: `P21 Hotel ${suffix}`,
     location: 'Vrindavan',
     googleMapLink: 'https://maps.example.test/p21',
@@ -216,8 +238,7 @@ const createFixture = async ({ rooms = ['101'], partnerHotel = true } = {}) => {
       partnerPhone: partner.phone,
     } : {}),
   });
-  const roomType = await RoomType.create({
-    __phase21: TEST_RUN,
+  const roomType = await createOwned(RoomType, {
     hotelId: hotel._id,
     partnerId: partnerHotel ? partner._id : undefined,
     name: `P21 Deluxe ${suffix}`,
@@ -226,8 +247,7 @@ const createFixture = async ({ rooms = ['101'], partnerHotel = true } = {}) => {
     maxChildren: 1,
     status: 'active',
   });
-  const roomUnits = await RoomUnit.insertMany(rooms.map((number) => ({
-    __phase21: TEST_RUN,
+  const roomUnits = await createOwnedMany(RoomUnit, rooms.map((number) => ({
     hotelId: hotel._id,
     roomTypeId: roomType._id,
     partnerId: partnerHotel ? partner._id : undefined,
@@ -239,8 +259,7 @@ const createFixture = async ({ rooms = ['101'], partnerHotel = true } = {}) => {
 
 const newBooking = ({ customer, hotel, roomType, checkIn, checkOut, roomQuantity = 1, status = 'pending', paymentStatus = 'pending', provider = 'manual_upi' }) =>
   new Booking({
-    __phase21: TEST_RUN,
-    bookingId: `P21-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    bookingId: `${TEST_RUN}-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     bookingType: 'room_type',
     service_billing_model: 'hotel_marketplace',
     itemId: String(roomType._id),
@@ -285,14 +304,16 @@ const reserve = async ({ fixture, checkIn = date('2026-10-10'), checkOut = date(
     roomQuantity,
   });
   if (selectedUnits.length < roomQuantity) {
-    await RoomUnitBookingDay.deleteMany({ bookingId: booking._id });
+    await deleteRelatedByExactIds(RoomUnitBookingDay, { bookingId: booking._id }, {
+      references: [{ field: 'bookingId', Model: Booking }],
+    });
     return { ok: false, booking, selectedUnits };
   }
   booking.roomUnitIds = selectedUnits.map((unit) => unit._id);
   booking.roomNumbers = selectedUnits.map((unit) => unit.number);
   booking.roomUnitId = selectedUnits[0]._id;
   booking.roomNumber = selectedUnits[0].number;
-  await booking.save();
+  await saveOwned(Booking, booking);
   return { ok: true, booking, selectedUnits };
 };
 
@@ -324,13 +345,10 @@ const installFakeRazorpay = (paymentById) => {
 
 test.before(async () => {
   try {
+    validateTestTarget();
+    await mongoose.connect(TEST_MONGO_URI, TEST_CONNECT_OPTIONS);
     mustUseSafeTestDatabase();
-    await mongoose.connect(TEST_MONGO_URI, {
-      serverSelectionTimeoutMS: TEST_SERVER_SELECTION_TIMEOUT_MS,
-      connectTimeoutMS: TEST_CONNECT_TIMEOUT_MS,
-    });
-    mustUseSafeTestDatabase();
-    await Promise.all(collectionsToClean.map((Model) => Model.createIndexes()));
+    await Promise.all(collectionsToIndex.map((Model) => Model.createIndexes()));
     await cleanup();
   } catch (err) {
     setupError = err;
@@ -377,8 +395,7 @@ dbTest('actual MongoDB has and enforces unique roomUnitId + date index', async (
   const fixture = await createFixture();
   const bookingA = newBooking({ customer: fixture.customer, hotel: fixture.hotel, roomType: fixture.roomType, checkIn: date('2026-10-10'), checkOut: date('2026-10-11') });
   const bookingB = newBooking({ customer: fixture.customer, hotel: fixture.hotel, roomType: fixture.roomType, checkIn: date('2026-10-10'), checkOut: date('2026-10-11') });
-  await RoomUnitBookingDay.create({
-    __phase21: TEST_RUN,
+  await createOwned(RoomUnitBookingDay, {
     hotelId: fixture.hotel._id,
     roomTypeId: fixture.roomType._id,
     roomUnitId: fixture.roomUnits[0]._id,
@@ -386,8 +403,7 @@ dbTest('actual MongoDB has and enforces unique roomUnitId + date index', async (
     date: date('2026-10-10'),
   });
   await assert.rejects(
-    RoomUnitBookingDay.create({
-      __phase21: TEST_RUN,
+    createOwned(RoomUnitBookingDay, {
       hotelId: fixture.hotel._id,
       roomTypeId: fixture.roomType._id,
       roomUnitId: fixture.roomUnits[0]._id,
@@ -452,8 +468,7 @@ dbTest('concurrent quantity=2 attempts over two rooms allocate both rooms to exa
 
 dbTest('manual room-unit block rejects reservation and removal permits it', async () => {
   const fixture = await createFixture();
-  const block = await RoomUnitBlock.create({
-    __phase21: TEST_RUN,
+  const block = await createOwned(RoomUnitBlock, {
     hotelId: fixture.hotel._id,
     roomTypeId: fixture.roomType._id,
     roomUnitId: fixture.roomUnits[0]._id,
@@ -470,7 +485,7 @@ dbTest('manual room-unit block rejects reservation and removal permits it', asyn
 
   assert.equal((await reserve({ fixture, blockedSet })).ok, false);
   assert.equal(await RoomUnitBookingDay.countDocuments(), 0);
-  await RoomUnitBlock.deleteOne({ _id: block._id });
+  await deleteExactIds(RoomUnitBlock, [block._id]);
   assert.equal((await reserve({ fixture })).ok, true);
   assert.equal(await RoomUnitBookingDay.countDocuments(), 1);
 });
@@ -480,7 +495,7 @@ dbTest('cancellation releases inventory and repeated cancellation is controlled'
   const { booking } = await reserve({ fixture });
   await transitionBookingStatus(booking, 'confirmed', { actorRole: 'system' });
   booking.paymentStatus = 'paid';
-  await booking.save();
+  await saveOwned(Booking, booking);
 
   await withServer(makeApp(), async (baseUrl) => {
     const first = await jsonRequest(baseUrl, `/api/bookings/${booking._id}/cancel`, {
@@ -506,7 +521,7 @@ dbTest('payment failure releases inventory and permits a new reservation', async
   const fixture = await createFixture();
   const { booking } = await reserve({ fixture });
   booking.paymentProvider = 'razorpay';
-  await booking.save();
+  await saveOwned(Booking, booking);
 
   await markBookingPaymentFailed(booking, { paymentProvider: 'razorpay', status: 'failed', actorRole: 'system' });
   const updated = await Booking.findById(booking._id).lean();
@@ -520,10 +535,10 @@ dbTest('expiration releases only stale pending holds and is repeat-safe', async 
   const fixture = await createFixture();
   const { booking } = await reserve({ fixture });
   booking.paymentHoldExpiresAt = new Date(Date.now() - 60_000);
-  await booking.save();
+  await saveOwned(Booking, booking);
 
-  assert.deepEqual(await expirePendingBookings({ now: new Date(), limit: 10 }), { scanned: 1, expired: 1 });
-  assert.deepEqual(await expirePendingBookings({ now: new Date(), limit: 10 }), { scanned: 0, expired: 0 });
+  assert.deepEqual(await expireScoped([booking._id], { now: new Date(), limit: 10 }), { scanned: 1, expired: 1 });
+  assert.deepEqual(await expireScoped([booking._id], { now: new Date(), limit: 10 }), { scanned: 0, expired: 0 });
   const updated = await Booking.findById(booking._id).lean();
   assert.equal(updated.bookingStatus, 'expired');
   assert.equal(updated.paymentStatus, 'expired');
@@ -534,16 +549,16 @@ dbTest('future pending holds and confirmed bookings do not expire', async () => 
   const futureFixture = await createFixture();
   const future = (await reserve({ fixture: futureFixture })).booking;
   future.paymentHoldExpiresAt = new Date(Date.now() + 60 * 60_000);
-  await future.save();
+  await saveOwned(Booking, future);
 
   const confirmedFixture = await createFixture();
   const confirmed = (await reserve({ fixture: confirmedFixture })).booking;
   await transitionBookingStatus(confirmed, 'confirmed', { actorRole: 'system' });
   confirmed.paymentStatus = 'paid';
   confirmed.paymentHoldExpiresAt = new Date(Date.now() - 60 * 60_000);
-  await confirmed.save();
+  await saveOwned(Booking, confirmed);
 
-  assert.deepEqual(await expirePendingBookings({ now: new Date(), limit: 10 }), { scanned: 0, expired: 0 });
+  assert.deepEqual(await expireScoped([future._id, confirmed._id], { now: new Date(), limit: 10 }), { scanned: 0, expired: 0 });
   assert.equal((await Booking.findById(future._id).lean()).bookingStatus, 'pending');
   assert.equal((await Booking.findById(confirmed._id).lean()).bookingStatus, 'confirmed');
   assert.equal(await RoomUnitBookingDay.countDocuments(), 2);
@@ -555,7 +570,7 @@ dbTest('duplicate Razorpay verification is idempotent with real locks', async ()
   booking.paymentProvider = 'razorpay';
   booking.razorpayOrderId = 'order_phase21_verify';
   booking.advanceAmount = 1000;
-  await booking.save();
+  await saveOwned(Booking, booking);
   const restore = installFakeRazorpay(() => ({ body: { id: 'pay_phase21_verify', amount: 100000, currency: 'INR', status: 'captured' } }));
 
   try {
@@ -587,14 +602,17 @@ dbTest('duplicate Razorpay webhook event is idempotent', async () => {
   booking.paymentProvider = 'razorpay';
   booking.razorpayOrderId = 'order_phase21_webhook';
   booking.advanceAmount = 1000;
-  await booking.save();
+  await saveOwned(Booking, booking);
   const rawBody = JSON.stringify({
-    id: 'evt_phase21_duplicate',
+    id: `${TEST_RUN}-duplicate-webhook`,
     event: 'payment.captured',
     payload: {
       payment: { entity: { id: 'pay_phase21_webhook', order_id: 'order_phase21_webhook', status: 'captured' } },
     },
   });
+  const webhookEventId = `${TEST_RUN}-duplicate-webhook`;
+  trackedWebhookEventIds.add(webhookEventId);
+  registerRunKey(webhookEventId);
 
   await withServer(makeApp(), async (baseUrl) => {
     const postWebhook = () => fetch(`${baseUrl}/api/payments/razorpay/webhook`, {
@@ -610,7 +628,7 @@ dbTest('duplicate Razorpay webhook event is idempotent', async () => {
 
   const updated = await Booking.findById(booking._id).lean();
   assert.equal(updated.paymentStatus, 'paid');
-  assert.deepEqual(updated.razorpayWebhookEventIds, ['evt_phase21_duplicate']);
+  assert.deepEqual(updated.razorpayWebhookEventIds, [`${TEST_RUN}-duplicate-webhook`]);
   assert.equal(await Booking.countDocuments({ _id: booking._id }), 1);
   assert.equal(await RoomUnitBookingDay.countDocuments({ bookingId: booking._id }), 1);
 });
@@ -626,7 +644,7 @@ dbTest('Razorpay amount and currency mismatch are rejected without confirmation'
     booking.paymentProvider = 'razorpay';
     booking.razorpayOrderId = `order_${payment.id}`;
     booking.advanceAmount = 1000;
-    await booking.save();
+    await saveOwned(Booking, booking);
     const restore = installFakeRazorpay(() => ({ body: payment }));
     try {
       await withServer(makeApp(), async (baseUrl) => {
@@ -671,6 +689,9 @@ dbTest('route-backed booking creation enforces date boundaries and creates two l
       body,
     });
     assert.equal(response.status, 201);
+    await collectExactIds(Booking, { userId: fixture.customer._id, hotelId: fixture.hotel._id }, {
+      references: [{ field: 'userId', Model: User }, { field: 'hotelId', Model: Hotel }],
+    });
     assert.equal(await RoomUnitBookingDay.countDocuments({ date: { $in: [date('2026-10-10'), date('2026-10-11')] } }), 2);
     assert.equal(await RoomUnitBookingDay.countDocuments({ date: date('2026-10-12') }), 0);
 
@@ -722,7 +743,9 @@ dbTest('booking save failure after lock creation releases compensating inventory
   try {
     throw new Error('simulated booking save failure');
   } catch {
-    await RoomUnitBookingDay.deleteMany({ bookingId: booking._id });
+    await deleteRelatedByExactIds(RoomUnitBookingDay, { bookingId: booking._id }, {
+      references: [{ field: 'bookingId', Model: Booking }],
+    });
   }
   assert.equal(await RoomUnitBookingDay.countDocuments({ bookingId: booking._id }), 0);
 });
@@ -732,10 +755,10 @@ dbTest('payment order failure leaves pending locked booking eligible for expirat
   const { booking } = await reserve({ fixture });
   booking.paymentProvider = 'razorpay';
   booking.paymentHoldExpiresAt = new Date(Date.now() - 60_000);
-  await booking.save();
+  await saveOwned(Booking, booking);
 
   assert.equal(await RoomUnitBookingDay.countDocuments({ bookingId: booking._id }), 1);
-  const result = await expirePendingBookings({ now: new Date(), limit: 10 });
+  const result = await expireScoped([booking._id], { now: new Date(), limit: 10 });
   assert.equal(result.expired, 1);
   assert.equal(await RoomUnitBookingDay.countDocuments({ bookingId: booking._id }), 0);
 });

@@ -1,16 +1,18 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
-const fs = require('fs/promises');
 const https = require('https');
 const path = require('path');
 const nodemailer = require('nodemailer');
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const EmailOtp = require('../models/EmailOtp');
+const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const { linkCustomerGuestBookings, isValidEmail } = require('../utils/guestBookingAccess');
 const { protect } = require('../middleware/auth');
-const { uploadDataUri, isCloudinaryEnabled } = require('../utils/cloudinary');
+const { normalizePartnerDocuments } = require('../utils/partnerDocumentStorage');
+const { serializeSelfUser } = require('../utils/userSerialization');
+const { createStatusToken, getStatusTokenExpiry, hashStatusToken } = require('../utils/accountDeletionWorkflow');
 const router = express.Router();
 
 const generateToken = (id) => jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRE });
@@ -52,146 +54,6 @@ const decodeGoogleState = (state) => {
   } catch {
     return {};
   }
-};
-
-const getDocumentPayload = (item) => {
-  if (typeof item === 'string') {
-    return { data: item, name: 'document', type: '' };
-  }
-  if (!item || typeof item !== 'object') {
-    return { data: '', name: 'document', type: '' };
-  }
-  return {
-    data: String(item.data || item.url || '').trim(),
-    name: String(item.name || 'document').trim() || 'document',
-    type: String(item.documentType || item.category || item.type || 'other').trim(),
-    mimeType: String(item.mimeType || item.fileType || '').trim(),
-  };
-};
-
-const DOCUMENT_TYPES = ['aadhar_card', 'gstin_registration', 'property_registry_document', 'business_license', 'pan_card', 'other'];
-const ALLOWED_DOCUMENT_MIME_TYPES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/jpg',
-  'image/webp',
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-]);
-const MAX_PARTNER_DOCUMENT_BYTES = 10 * 1024 * 1024;
-const safeFileName = (value) => {
-  const parsed = path.parse(String(value || 'document'));
-  const base = String(parsed.name || 'document').replace(/[^a-z0-9._-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'document';
-  const ext = String(parsed.ext || '').replace(/[^a-z0-9.]/gi, '').slice(0, 12);
-  return `${base}${ext}`;
-};
-
-const extensionForMime = (mimeType) => {
-  const mime = String(mimeType || '').toLowerCase();
-  if (mime === 'application/pdf') return '.pdf';
-  if (mime.includes('png')) return '.png';
-  if (mime.includes('jpeg') || mime.includes('jpg')) return '.jpg';
-  if (mime.includes('webp')) return '.webp';
-  if (mime.includes('msword')) return '.doc';
-  if (mime.includes('wordprocessingml')) return '.docx';
-  return '';
-};
-
-const mimeForFileName = (fileName) => {
-  const ext = path.extname(String(fileName || '')).toLowerCase();
-  if (ext === '.pdf') return 'application/pdf';
-  if (ext === '.png') return 'image/png';
-  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
-  if (ext === '.webp') return 'image/webp';
-  if (ext === '.doc') return 'application/msword';
-  if (ext === '.docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  return '';
-};
-
-const storePartnerDocument = async (doc, index) => {
-  const data = String(doc.data || '').trim();
-  const originalName = safeFileName(doc.name || `document-${index + 1}`);
-  const mimeFromDataUri = data.match(/^data:([^;]+);base64,/i)?.[1] || '';
-  const mimeType = doc.mimeType || mimeFromDataUri || mimeForFileName(originalName) || 'application/octet-stream';
-  const category = DOCUMENT_TYPES.includes(doc.type) ? doc.type : 'other';
-  const normalizedMime = String(mimeType || '').toLowerCase();
-
-  if (!ALLOWED_DOCUMENT_MIME_TYPES.has(normalizedMime)) {
-    const err = new Error('Upload only PNG, JPG, WEBP, PDF, DOC, or DOCX legal documents.');
-    err.statusCode = 400;
-    throw err;
-  }
-
-  if (!data.startsWith('data:')) {
-    return {
-      name: originalName,
-      originalName,
-      type: category,
-      mimeType,
-      sizeBytes: 0,
-      storage: 'external',
-      url: data,
-      uploadedAt: new Date(),
-    };
-  }
-
-  const b64 = data.split(',')[1] || '';
-  const buffer = Buffer.from(b64, 'base64');
-  if (!buffer.length) return null;
-  if (buffer.length > MAX_PARTNER_DOCUMENT_BYTES) {
-    const err = new Error('Each legal document must be 10 MB or smaller.');
-    err.statusCode = 400;
-    throw err;
-  }
-
-  if (isCloudinaryEnabled()) {
-    const url = await uploadDataUri(data, {
-      folder: 'vrindavan-sarthi/partner-documents',
-      tags: ['partner', 'document', category],
-      resourceType: normalizedMime.startsWith('image/') ? 'image' : 'raw',
-    });
-    if (url) {
-      return {
-        name: originalName,
-        originalName,
-        type: category,
-        mimeType,
-        sizeBytes: buffer.length,
-        storage: 'cloudinary',
-        url,
-        uploadedAt: new Date(),
-      };
-    }
-  }
-
-  const folder = path.join(process.cwd(), 'uploads', 'partner-documents');
-  await fs.mkdir(folder, { recursive: true });
-  const parsed = path.parse(originalName);
-  const ext = parsed.ext || extensionForMime(mimeType) || '.bin';
-  const fileName = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}-${parsed.name || 'document'}${ext}`;
-  await fs.writeFile(path.join(folder, fileName), buffer);
-  return {
-    name: originalName,
-    originalName,
-    type: category,
-    mimeType,
-    sizeBytes: buffer.length,
-    storage: 'local',
-    url: `/uploads/partner-documents/${fileName}`,
-    uploadedAt: new Date(),
-  };
-};
-
-const normalizePartnerDocuments = async (docsInput, { max = 10 } = {}) => {
-  const docs = (Array.isArray(docsInput) ? docsInput : [])
-    .map(getDocumentPayload)
-    .filter((doc) => doc.data);
-  const limited = docs.slice(0, Math.max(0, Number(max) || 0) || 10);
-  if (!limited.length) return [];
-
-  const stored = await Promise.all(limited.map((doc, index) => storePartnerDocument(doc, index)));
-  return stored.filter(Boolean);
 };
 
 const requireEnv = (key) => {
@@ -423,6 +285,24 @@ const sendCustomerOtpEmail = async ({ to, otp }) => {
   }
 
   console.log('[VVS-AUTH] Login OTP for ' + to + ': ' + otp + ' (valid for 10 min)');
+};
+
+const sendAccountDeletionOtpEmail = async ({ to, otp }) => {
+  const subject = 'Confirm your Vrindavan Sarthi account deletion request';
+  const text = `A request was made to delete a Vrindavan Sarthi account associated with this email address.\n\nVerification code: ${otp}\n\nThis code expires in 10 minutes. If you did not request account deletion, ignore this email. Do not share this code with anyone.`;
+  if (canSendResend()) {
+    const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+    const from = String(process.env.RESEND_FROM || process.env.SMTP_FROM || process.env.SMTP_USER || '').trim();
+    await resendSendEmail({ apiKey, from, to, subject, text });
+    return;
+  }
+  if (canSendEmail()) {
+    const transport = buildMailer();
+    const from = process.env.SMTP_FROM || process.env.SMTP_USER;
+    await transport.sendMail({ from, to, subject, text });
+    return;
+  }
+  throw new Error('ACCOUNT_DELETION_EMAIL_UNAVAILABLE');
 };
 
 const sendOtpEmail = async ({ to, otp }) => {
@@ -907,17 +787,239 @@ router.post('/verify-otp', async (req, res) => {
 
     const token = generateToken(user._id);
     const hasPassword = Boolean(user.password);
-    const { password: _, ...userData } = user.toObject();
 
     return res.json({
       success: true,
       token,
-      user: { ...userData, hasPassword },
+      user: serializeSelfUser(user, { hasPassword }),
       linkedBookingsCount: linkResult.linkedCount || 0,
     });
   } catch (err) {
     console.error('[auth.verify-otp.error]', err);
     return res.status(err.statusCode || 500).json({ success: false, message: err.message || 'Verification failed' });
+  }
+});
+
+const genericDeletionCodeResponse = () => ({
+  success: true,
+  message: 'If an account matches this address, a verification code will be sent.',
+});
+
+const createOrGetDeletionRequest = async (user, channel = 'web') => {
+  let request = await AccountDeletionRequest.findOne({ userId: user._id });
+  if (request && ['completed', 'rejected'].includes(request.status)) {
+    const error = new Error(request.status === 'completed' ? 'This account deletion request is already complete.' : 'This request was closed. Contact support if you need help.');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const statusToken = createStatusToken();
+  if (!request) {
+    const requestId = `AD-${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
+    try {
+      request = await AccountDeletionRequest.create({
+        requestId,
+        userId: user._id,
+        roleAtRequest: user.role,
+        status: 'requested',
+        requestChannel: ['app', 'web'].includes(channel) ? channel : 'web',
+        identityVerifiedAt: new Date(),
+        requestedAt: new Date(),
+        statusTokenHash: hashStatusToken(statusToken),
+        statusTokenExpiresAt: getStatusTokenExpiry(),
+        history: [{ status: 'requested', actorType: 'user', reasonCode: 'identity_verified' }],
+      });
+    } catch (createError) {
+      if (createError?.code !== 11000) throw createError;
+      request = await AccountDeletionRequest.findOne({ userId: user._id });
+    }
+  }
+  if (!request) throw new Error('Could not record the request. Please retry.');
+  if (['completed', 'rejected'].includes(request.status)) {
+    const error = new Error(request.status === 'completed' ? 'This account deletion request is already complete.' : 'This request was closed. Contact support if you need help.');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  request.statusTokenHash = hashStatusToken(statusToken);
+  request.statusTokenExpiresAt = getStatusTokenExpiry();
+  await request.save();
+  await User.updateOne({ _id: user._id }, {
+    $set: { accountDeletionStatus: request.status, accountDeletionRequestedAt: request.requestedAt || new Date() },
+  });
+  return { request, statusToken };
+};
+
+router.post('/account-deletion/request', protect, async (req, res) => {
+  try {
+    if (req.body?.confirm !== true) {
+      return res.status(400).json({ success: false, message: 'Confirm that you want to submit an account deletion request.' });
+    }
+    const { request, statusToken } = await createOrGetDeletionRequest(req.user, req.body?.channel);
+    res.set('Cache-Control', 'no-store');
+    return res.status(202).json({
+      success: true,
+      requestId: request.requestId,
+      status: request.status,
+      statusToken,
+      statusTokenExpiresAt: request.statusTokenExpiresAt,
+      message: 'Your request is recorded for review. Account deletion is not complete until associated data has been reviewed and handled.',
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 503).json({ success: false, message: err.statusCode ? err.message : 'The deletion request could not be recorded. Please retry.' });
+  }
+});
+
+router.get('/account-deletion/my-status', protect, async (req, res) => {
+  try {
+    const request = await AccountDeletionRequest.findOne({ userId: req.user._id })
+      .select('requestId status requestedAt updatedAt completedAt history');
+    if (!request) return res.status(404).json({ success: false, message: 'No account deletion request was found.' });
+    res.set('Cache-Control', 'no-store');
+    return res.json({
+      success: true,
+      data: {
+        requestId: request.requestId,
+        status: request.status,
+        requestedAt: request.requestedAt,
+        updatedAt: request.updatedAt,
+        completedAt: request.completedAt || null,
+        history: (request.history || []).map(({ status, changedAt, reasonCode }) => ({ status, changedAt, reasonCode })),
+      },
+    });
+  } catch {
+    return res.status(500).json({ success: false, message: 'Could not load request status.' });
+  }
+});
+
+router.post('/account-deletion/send-code', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const email = normalizeEmail(req.body?.email);
+    if (!email || !isValidEmail(email)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+    }
+    const salt = String(process.env.OTP_SALT || process.env.JWT_SECRET || '').trim();
+    if (!salt || (!canSendResend() && !canSendEmail())) {
+      return res.status(503).json({ success: false, message: 'Email verification is temporarily unavailable.' });
+    }
+
+    const user = await User.findOne({ email }).select('_id');
+    if (!user) return res.status(202).json(genericDeletionCodeResponse());
+
+    const requesterIp = getTrustedRequesterIp(req);
+    const oneHourAgo = new Date(Date.now() - 3600000);
+    const activeOtp = await EmailOtp.findOne({ email, consumedAt: null, purpose: 'account_deletion' }).sort({ createdAt: -1 });
+    if (activeOtp?.lastSentAt && Date.now() - new Date(activeOtp.lastSentAt).getTime() < 60000) {
+      return res.status(202).json(genericDeletionCodeResponse());
+    }
+    const hourlyEmailCount = await EmailOtp.countDocuments({ email, purpose: 'account_deletion', createdAt: { $gte: oneHourAgo } });
+    const hourlyIpCount = requesterIp && requesterIp !== 'Unavailable'
+      ? await EmailOtp.countDocuments({ ip: requesterIp, purpose: 'account_deletion', createdAt: { $gte: oneHourAgo } })
+      : 0;
+    if (hourlyEmailCount >= 5 || hourlyIpCount >= 10) {
+      return res.status(202).json(genericDeletionCodeResponse());
+    }
+
+    await EmailOtp.updateMany({ email, consumedAt: null, purpose: 'account_deletion' }, { $set: { consumedAt: new Date() } });
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = crypto.createHash('sha256').update(email + '|' + otp + '|' + salt).digest('hex');
+    const record = await EmailOtp.create({
+      email,
+      otpHash,
+      purpose: 'account_deletion',
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      attempts: 0,
+      lastSentAt: new Date(),
+      ip: requesterIp,
+    });
+    try {
+      await sendAccountDeletionOtpEmail({ to: email, otp });
+    } catch (mailError) {
+      await EmailOtp.updateOne({ _id: record._id, consumedAt: null }, { $set: { consumedAt: new Date() } });
+      console.error('[account.deletion.otp.delivery_failed]', mailError?.code || mailError?.name || 'EMAIL_DELIVERY_ERROR');
+    }
+    return res.status(202).json(genericDeletionCodeResponse());
+  } catch (err) {
+    console.error('[account.deletion.otp.request_failed]', err?.code || err?.name || 'REQUEST_ERROR');
+    return res.status(503).json({ success: false, message: 'Email verification is temporarily unavailable.' });
+  }
+});
+
+router.post('/account-deletion/confirm', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const email = normalizeEmail(req.body?.email);
+    const otp = String(req.body?.otp || '').trim();
+    if (!email || !isValidEmail(email) || !/^\d{6}$/.test(otp)) {
+      return res.status(400).json({ success: false, message: 'Enter the email address and 6-digit verification code.' });
+    }
+    const salt = String(process.env.OTP_SALT || process.env.JWT_SECRET || '').trim();
+    if (!salt) return res.status(503).json({ success: false, message: 'Email verification is temporarily unavailable.' });
+
+    const otpRecord = await EmailOtp.findOne({ email, purpose: 'account_deletion', consumedAt: null }).sort({ createdAt: -1 });
+    if (!otpRecord || otpRecord.attempts >= 5 || new Date(otpRecord.expiresAt).getTime() < Date.now()) {
+      return res.status(400).json({ success: false, message: 'The verification code is invalid or expired. Request a new code.' });
+    }
+    const expectedHash = crypto.createHash('sha256').update(email + '|' + otp + '|' + salt).digest('hex');
+    if (otpRecord.otpHash !== expectedHash) {
+      await EmailOtp.updateOne({ _id: otpRecord._id, consumedAt: null }, { $inc: { attempts: 1 } });
+      return res.status(400).json({ success: false, message: 'The verification code is invalid or expired. Request a new code.' });
+    }
+    const consumed = await EmailOtp.updateOne({ _id: otpRecord._id, consumedAt: null, attempts: { $lt: 5 } }, { $set: { consumedAt: new Date() } });
+    if ((consumed.modifiedCount || consumed.nModified || 0) !== 1) {
+      return res.status(400).json({ success: false, message: 'The verification code is invalid or expired. Request a new code.' });
+    }
+
+    const user = await User.findOne({ email }).select('_id role accountDeletionStatus');
+    if (!user) return res.status(202).json({ success: true, message: 'If an account matches this address, its request status is available after verification.' });
+
+    const { request, statusToken } = await createOrGetDeletionRequest(user, req.body?.channel);
+    res.set('Cache-Control', 'no-store');
+    return res.status(202).json({
+      success: true,
+      requestId: request.requestId,
+      status: request.status,
+      statusToken,
+      statusTokenExpiresAt: request.statusTokenExpiresAt,
+      message: 'Your verified deletion request is recorded. The account is not deleted until the review and data-handling steps are complete.',
+    });
+  } catch (err) {
+    console.error('[account.deletion.request_failed]', err?.code || err?.name || 'REQUEST_ERROR');
+    return res.status(err.statusCode || 503).json({ success: false, message: err.statusCode ? err.message : 'The deletion request could not be recorded. Request a new code and retry.' });
+  }
+});
+
+router.get('/account-deletion/status/:requestId', async (req, res) => {
+  try {
+    const authorization = String(req.headers.authorization || '');
+    const match = authorization.match(/^DeletionStatus\s+([A-Za-z0-9_-]{40,})$/);
+    if (!match) return res.status(401).json({ success: false, message: 'Request status authorization is required.' });
+    const request = await AccountDeletionRequest.findOne({ requestId: String(req.params.requestId || '').slice(0, 40) })
+      .select('+statusTokenHash statusTokenExpiresAt requestId status requestedAt updatedAt completedAt history');
+    if (!request) return res.status(404).json({ success: false, message: 'Request not found.' });
+    const suppliedHash = Buffer.from(hashStatusToken(match[1]), 'hex');
+    const storedHash = Buffer.from(String(request.statusTokenHash || ''), 'hex');
+    if (suppliedHash.length !== storedHash.length || !crypto.timingSafeEqual(suppliedHash, storedHash)) {
+      return res.status(403).json({ success: false, message: 'Request status authorization is invalid.' });
+    }
+    if (!request.statusTokenExpiresAt || request.statusTokenExpiresAt.getTime() <= Date.now()) {
+      return res.status(403).json({ success: false, message: 'Request status authorization has expired. Verify your email again to receive a new status link.' });
+    }
+    res.set('Cache-Control', 'no-store');
+    return res.json({
+      success: true,
+      data: {
+        requestId: request.requestId,
+        status: request.status,
+        requestedAt: request.requestedAt,
+        updatedAt: request.updatedAt,
+        completedAt: request.completedAt || null,
+        history: (request.history || []).map(({ status, changedAt, reasonCode }) => ({ status, changedAt, reasonCode })),
+      },
+    });
+  } catch {
+    return res.status(500).json({ success: false, message: 'Could not load request status.' });
   }
 });
 
@@ -968,10 +1070,12 @@ router.post('/register', async (req, res) => {
     }
 
     const token = generateToken(user._id);
-    const { password: _, ...userData } = user.toObject();
-    res.status(201).json({ success: true, token, user: userData });
+    res.status(201).json({ success: true, token, user: serializeSelfUser(user) });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(err.statusCode || 500).json({
+      success: false,
+      message: err.statusCode === 503 ? 'Secure document storage is temporarily unavailable. Please retry.' : err.message,
+    });
   }
 });
 
@@ -988,8 +1092,7 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
     }
     const token = generateToken(user._id);
-    const { password: _, ...userData } = user.toObject();
-    res.json({ success: true, token, user: userData });
+    res.json({ success: true, token, user: serializeSelfUser(user) });
   } catch (err) {
     res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
@@ -1000,10 +1103,9 @@ router.get('/me', protect, async (req, res) => {
   try {
     const userWithPassword = await User.findById(req.user._id).select('+password');
     const hasPassword = Boolean(userWithPassword?.password);
-    const safeUser = req.user.toObject ? req.user.toObject() : { ...req.user };
-    res.json({ success: true, user: { ...safeUser, hasPassword } });
+    res.json({ success: true, user: serializeSelfUser(req.user, { hasPassword }) });
   } catch {
-    res.json({ success: true, user: req.user });
+    res.json({ success: true, user: serializeSelfUser(req.user) });
   }
 });
 
@@ -1061,7 +1163,7 @@ router.put('/me', protect, async (req, res) => {
       body.partnerStatus = 'pending';
     }
     const user = await User.findByIdAndUpdate(req.user._id, body, { new: true }).select('-password');
-    res.json({ success: true, user });
+    res.json({ success: true, user: serializeSelfUser(user) });
   } catch (err) {
     res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
@@ -1105,9 +1207,12 @@ router.post('/me/partner-verification', protect, async (req, res) => {
     await user.save();
 
     const safe = await User.findById(user._id).select('-password');
-    res.json({ success: true, user: safe });
+    res.json({ success: true, user: serializeSelfUser(safe) });
   } catch (err) {
-    res.status(err.statusCode || 500).json({ success: false, message: err.message });
+    res.status(err.statusCode || 500).json({
+      success: false,
+      message: err.statusCode === 503 ? 'Secure document storage is temporarily unavailable. Please retry.' : err.message,
+    });
   }
 });
 
@@ -1267,4 +1372,5 @@ router._testHelpers = {
   buildCustomerOtpText,
   buildPartnerRegistrationHtml,
   buildPartnerRegistrationText,
+  createOrGetDeletionRequest,
 };

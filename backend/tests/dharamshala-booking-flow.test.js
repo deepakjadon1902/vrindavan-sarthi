@@ -10,6 +10,7 @@ const RoomType = require('../models/RoomType');
 const RoomUnit = require('../models/RoomUnit');
 const RoomUnitBlock = require('../models/RoomUnitBlock');
 const RoomUnitBookingDay = require('../models/RoomUnitBookingDay');
+const notificationDelivery = require('../utils/notificationDelivery');
 const {
   acceptDharamshalaRequest,
   buildDharamshalaAccounting,
@@ -47,6 +48,7 @@ const withAcceptMocks = async ({ hotel, roomType, units, lockedUnitIds = [], fn 
   const originalRoomUnitBookingDayDistinct = RoomUnitBookingDay.distinct;
   const originalRoomUnitBookingDayInsertMany = RoomUnitBookingDay.insertMany;
   const originalRoomUnitBookingDayDeleteMany = RoomUnitBookingDay.deleteMany;
+  const originalEnsureBookingInvoiceNotification = notificationDelivery.ensureBookingInvoiceNotification;
   const insertedLocks = [];
 
   Hotel.findById = () => ({ lean: async () => hotel });
@@ -59,6 +61,8 @@ const withAcceptMocks = async ({ hotel, roomType, units, lockedUnitIds = [], fn 
     return rows;
   };
   RoomUnitBookingDay.deleteMany = async () => ({ deletedCount: 0 });
+  // This unit suite verifies booking state only; never let notification persistence touch MongoDB.
+  notificationDelivery.ensureBookingInvoiceNotification = async () => ({ queued: false, reason: 'unit_test' });
 
   try {
     const result = await fn({ insertedLocks });
@@ -71,6 +75,7 @@ const withAcceptMocks = async ({ hotel, roomType, units, lockedUnitIds = [], fn 
     RoomUnitBookingDay.distinct = originalRoomUnitBookingDayDistinct;
     RoomUnitBookingDay.insertMany = originalRoomUnitBookingDayInsertMany;
     RoomUnitBookingDay.deleteMany = originalRoomUnitBookingDayDeleteMany;
+    notificationDelivery.ensureBookingInvoiceNotification = originalEnsureBookingInvoiceNotification;
   }
 };
 

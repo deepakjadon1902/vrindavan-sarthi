@@ -33,8 +33,10 @@ const recordBookingAudit = async ({
       userAgent,
       timestamp: new Date(),
     });
+    return true;
   } catch (err) {
     console.warn('[audit.record_failed]', err?.message || err);
+    return false;
   }
 };
 

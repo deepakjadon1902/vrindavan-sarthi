@@ -14,6 +14,8 @@ const { ensureIndexesOnce } = require('./config/ensureIndexes');
 const { requestTiming } = require('./middleware/requestTiming');
 const { securityHeaders } = require('./middleware/securityHeaders');
 const { rejectUnsafeMongoKeys } = require('./middleware/noSqlSanitizer');
+const { denyPublicPartnerDocuments } = require('./middleware/privateUploads');
+const requireOAuthV2IndexesReady = require('./middleware/oauthV2IndexReadiness');
 const {
   authRateLimiter,
   passwordResetRateLimiter,
@@ -28,6 +30,7 @@ const { closeQueueResources } = require('./queues/factory');
 const { createGracefulShutdown } = require('./utils/gracefulShutdown');
 
 const authRoutes = require('./routes/auth.routes');
+const googleOAuthV2Routes = require('./routes/googleOAuthV2.routes');
 const hotelRoutes = require('./routes/hotel.routes');
 const roomTypeRoutes = require('./routes/roomType.routes');
 const cabRoutes = require('./routes/cab.routes');
@@ -35,6 +38,7 @@ const tourRoutes = require('./routes/tour.routes');
 const bookingRoutes = require('./routes/booking.routes');
 const userRoutes = require('./routes/user.routes');
 const partnerRoutes = require('./routes/partner.routes');
+const partnerDocumentRoutes = require('./routes/partner-document.routes');
 const inventoryRoutes = require('./routes/inventory.routes');
 const adminInventoryRoutes = require('./routes/adminInventory.routes');
 const settingsRoutes = require('./routes/settings.routes');
@@ -182,13 +186,23 @@ app.use(express.json({
 }));
 app.use(express.urlencoded({ extended: true, limit: process.env.URLENCODED_BODY_LIMIT || '10mb' }));
 app.use(rejectUnsafeMongoKeys);
+app.use('/uploads/partner-documents', denyPublicPartnerDocuments);
 app.use('/uploads', express.static('uploads'));
 
 app.use('/api/auth/login', authRateLimiter);
 app.use('/api/auth/register', authRateLimiter);
+app.use('/api/auth/account-deletion', authRateLimiter);
 app.use('/api/auth/forgot-password', passwordResetRateLimiter);
 app.use('/api/auth/verify-reset-otp', passwordResetRateLimiter);
 app.use('/api/auth/reset-password', passwordResetRateLimiter);
+app.use('/api/auth/google/v2', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.set('Pragma', 'no-cache');
+  res.set('Referrer-Policy', 'no-referrer');
+  next();
+});
+app.use('/api/auth/google/v2', authRateLimiter);
+app.use('/api/auth/google/v2', requireOAuthV2IndexesReady);
 app.use('/api/contact', publicWriteRateLimiter);
 app.use('/api/bookings/room-type', publicWriteRateLimiter);
 app.use('/api/bookings/cab', publicWriteRateLimiter);
@@ -204,6 +218,7 @@ app.use('/api/channel/webhooks', webhookRateLimiter);
 app.use('/api/settings/logo', uploadRateLimiter);
 app.use('/api/settings/favicon', uploadRateLimiter);
 
+app.use('/api/auth/google/v2', googleOAuthV2Routes);
 app.use('/api/auth', authRoutes);
 app.use('/api/hotels', hotelRoutes);
 app.use('/api/room-types', roomTypeRoutes);
@@ -212,6 +227,7 @@ app.use('/api/tours', tourRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/partner', partnerRoutes);
+app.use('/api/partner-documents', partnerDocumentRoutes);
 app.use('/api/partner/inventory', inventoryRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/payments', paymentRoutes);
@@ -283,9 +299,9 @@ app.use((err, req, res, next) => {
     : (err.message || 'Server Error');
   console.error('[request_error]', JSON.stringify({
     method: req.method,
-    path: req.originalUrl,
+    path: req.path,
     statusCode,
-    message: err.message,
+    message: 'Request failed',
   }));
   res.status(statusCode).json({ success: false, message: safeMessage });
 });

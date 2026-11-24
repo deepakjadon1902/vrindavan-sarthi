@@ -29,6 +29,7 @@ const Footer = () => {
     legal: [
       { name: 'Terms of Service', path: '/terms' },
       { name: 'Privacy Policy', path: '/privacy' },
+      { name: 'Delete Account', path: '/delete-account' },
       { name: 'Cancellation & Refund Policy', path: '/cancellation-policy' },
     ],
   };

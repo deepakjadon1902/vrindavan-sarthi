@@ -145,7 +145,7 @@ const hotelSchema = new mongoose.Schema({
   partnerPhone: String,
   businessName: String,
   partnerSubmitted: { type: Boolean, default: false },
-  approvalStatus: { type: String, enum: ['draft', 'pending', 'approved', 'rejected', 'correction_required'], default: 'draft' },
+  approvalStatus: { type: String, enum: ['draft', 'pending', 'approved', 'rejected', 'correction_required'], default: 'pending' },
   adminRemarks: String,
 }, { timestamps: true });
 

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { api, withAuth } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
+import { ADMIN_ROLE_PERMISSIONS } from '@/lib/adminPermissions';
 
 type AdminUser = {
   _id: string;
@@ -14,43 +15,6 @@ type AdminUser = {
   isSuspended?: boolean;
   suspensionReason?: string;
   createdAt: string;
-};
-
-const ROLE_PERMISSIONS: Record<string, string[]> = {
-  super_admin: [
-    'manage_admins',
-    'manage_properties',
-    'manage_partners',
-    'manage_bookings',
-    'manage_finance',
-    'manage_refunds',
-    'manage_settlements',
-    'manage_users',
-    'manage_support',
-    'view_reports',
-    'view_audit_logs',
-  ],
-  operations_admin: [
-    'manage_properties',
-    'manage_partners',
-    'manage_bookings',
-    'view_reports',
-    'view_audit_logs',
-  ],
-  finance_admin: [
-    'manage_finance',
-    'manage_refunds',
-    'manage_settlements',
-    'manage_bookings',
-    'view_reports',
-    'view_audit_logs',
-  ],
-  support_admin: [
-    'manage_support',
-    'view_bookings',
-    'view_customers',
-    'view_reports',
-  ],
 };
 
 const formatDate = (val?: string) => (val ? new Date(val).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-');
@@ -146,7 +110,7 @@ const AdminRoles = () => {
             Role-Based Access Control (RBAC) Governance
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Admin privilege separation: Super Admin, Operations Admin, Finance Admin, Support Admin
+            Admin privilege separation: Super Admin, Operations, Finance, Refunds, Reconciliation, Settlements, Bank Verification, Support
           </p>
         </div>
 
@@ -174,25 +138,25 @@ const AdminRoles = () => {
           <div className="p-3 bg-muted/40 rounded-lg space-y-1.5 border border-border">
             <span className="font-bold text-brand-crimson block">Super Admin</span>
             <p className="text-[11px] text-muted-foreground">Unrestricted platform authority, admin management, and policy overrides.</p>
-            <span className="text-[10px] bg-brand-crimson/10 text-brand-crimson px-2 py-0.5 rounded-full font-semibold inline-block">11 Permissions</span>
+            <span className="text-[10px] bg-brand-crimson/10 text-brand-crimson px-2 py-0.5 rounded-full font-semibold inline-block">{ADMIN_ROLE_PERMISSIONS.super_admin.length} Permissions</span>
           </div>
 
           <div className="p-3 bg-muted/40 rounded-lg space-y-1.5 border border-border">
             <span className="font-bold text-foreground block">Operations Admin</span>
             <p className="text-[11px] text-muted-foreground">Property reviews, partner approvals, room inventory, and check-in desks.</p>
-            <span className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-semibold inline-block">5 Permissions</span>
+            <span className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-semibold inline-block">{ADMIN_ROLE_PERMISSIONS.operations_admin.length} Permissions</span>
           </div>
 
           <div className="p-3 bg-muted/40 rounded-lg space-y-1.5 border border-border">
             <span className="font-bold text-foreground block">Finance Admin</span>
             <p className="text-[11px] text-muted-foreground">Partner settlements, refund approvals, ledger audits, and payout cycles.</p>
-            <span className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-semibold inline-block">6 Permissions</span>
+            <span className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-semibold inline-block">{ADMIN_ROLE_PERMISSIONS.finance_admin.length} Permissions</span>
           </div>
 
           <div className="p-3 bg-muted/40 rounded-lg space-y-1.5 border border-border">
             <span className="font-bold text-foreground block">Support Admin</span>
             <p className="text-[11px] text-muted-foreground">Grievance ticketing, customer inquiries, and dispute resolution.</p>
-            <span className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-semibold inline-block">4 Permissions</span>
+            <span className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-semibold inline-block">{ADMIN_ROLE_PERMISSIONS.support_admin.length} Permissions</span>
           </div>
         </div>
       </div>
@@ -244,7 +208,7 @@ const AdminRoles = () => {
                       </span>
                     </td>
                     <td className="p-3 text-muted-foreground text-[11px]">
-                      {(ROLE_PERMISSIONS[adm.adminRole || 'super_admin'] || []).length} Granted
+                      {(ADMIN_ROLE_PERMISSIONS[adm.adminRole || 'super_admin'] || []).length} Granted
                     </td>
                     <td className="p-3 text-muted-foreground text-[11px]">{formatDate(adm.createdAt)}</td>
                     <td className="p-3 text-right">
@@ -295,14 +259,21 @@ const AdminRoles = () => {
                   <option value="super_admin">Super Admin (All permissions)</option>
                   <option value="operations_admin">Operations Admin (Properties, Partners, Bookings)</option>
                   <option value="finance_admin">Finance Admin (Payouts, Refunds, Statements)</option>
+                  <option value="finance_viewer">Finance Viewer (Read only)</option>
+                  <option value="refund_operator">Refund Operator (Initiate refunds)</option>
+                  <option value="refund_approver">Refund Approver (Approve refunds)</option>
+                  <option value="reconciliation_admin">Reconciliation Admin</option>
+                  <option value="settlement_admin">Settlement Admin (No bank verification)</option>
+                  <option value="bank_verifier">Bank Verifier (No settlements)</option>
                   <option value="support_admin">Support Admin (Grievances, Inquiries)</option>
+                  <option value="data_protection_officer">Data Protection Officer (Deletion reviews)</option>
                 </select>
               </div>
 
               <div className="p-3 bg-muted/40 rounded-lg space-y-1">
                 <span className="font-semibold text-foreground block text-[11px]">Assigned Privileges:</span>
                 <ul className="list-disc list-inside text-[10px] text-muted-foreground space-y-0.5">
-                  {(ROLE_PERMISSIONS[selectedRole] || []).map((p) => (
+                  {(ADMIN_ROLE_PERMISSIONS[selectedRole] || []).map((p) => (
                     <li key={p}>{p}</li>
                   ))}
                 </ul>
@@ -386,7 +357,14 @@ const AdminRoles = () => {
                 >
                   <option value="operations_admin">Operations Admin</option>
                   <option value="finance_admin">Finance Admin</option>
+                  <option value="finance_viewer">Finance Viewer (Read only)</option>
+                  <option value="refund_operator">Refund Operator</option>
+                  <option value="refund_approver">Refund Approver</option>
+                  <option value="reconciliation_admin">Reconciliation Admin</option>
+                  <option value="settlement_admin">Settlement Admin</option>
+                  <option value="bank_verifier">Bank Verifier</option>
                   <option value="support_admin">Support Admin</option>
+                  <option value="data_protection_officer">Data Protection Officer</option>
                   <option value="super_admin">Super Admin</option>
                 </select>
               </div>

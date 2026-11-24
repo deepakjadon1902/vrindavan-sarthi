@@ -14,7 +14,7 @@ import ScrollToTop from "@/components/ScrollToTop";
 import RouteSEO from "@/components/RouteSEO";
 import SEOBreadcrumbs from "@/components/SEOBreadcrumbs";
 import ErrorBoundary from "@/components/ErrorBoundary";
-import NativeOAuthDeepLinkHandler from "@/components/NativeOAuthDeepLinkHandler";
+import AndroidOAuthV2Handler from "@/components/AndroidOAuthV2Handler";
 
 const Home = lazy(() => import("@/pages/Home"));
 const Hotels = lazy(() => import("@/pages/Hotels"));
@@ -31,6 +31,7 @@ const About = lazy(() => import("@/pages/About"));
 const Contact = lazy(() => import("@/pages/Contact"));
 const Terms = lazy(() => import("@/pages/Terms"));
 const Privacy = lazy(() => import("@/pages/Privacy"));
+const DeleteAccount = lazy(() => import("@/pages/DeleteAccount"));
 const CancellationPolicy = lazy(() => import("@/pages/CancellationPolicy"));
 const VerifyBooking = lazy(() => import("@/pages/VerifyBooking"));
 const TrackOrder = lazy(() => import("@/pages/TrackOrder"));
@@ -58,12 +59,14 @@ const AdminInventory = lazy(() => import("@/pages/admin/AdminInventory"));
 const AdminAvailabilityCalendar = lazy(() => import("@/pages/admin/AdminAvailabilityCalendar"));
 const AdminPayments = lazy(() => import("@/pages/admin/AdminPayments"));
 const AdminPartnerPayouts = lazy(() => import("@/pages/admin/AdminPartnerPayouts"));
+const AdminBankVerification = lazy(() => import("@/pages/admin/AdminBankVerification"));
 const AdminOperations = lazy(() => import("@/pages/admin/AdminOperations"));
 const AdminChannelManager = lazy(() => import("@/pages/admin/AdminChannelManager"));
 const ManagePartners = lazy(() => import("@/pages/admin/ManagePartners"));
 const ManageProducts = lazy(() => import("@/pages/admin/ManageProducts"));
 const AdminOrders = lazy(() => import("@/pages/admin/AdminOrders"));
 const ManageUsers = lazy(() => import("@/pages/admin/ManageUsers"));
+const AdminAccountDeletionRequests = lazy(() => import("@/pages/admin/AdminAccountDeletionRequests"));
 const ManagePartnerRequests = lazy(() => import("@/pages/admin/ManagePartnerRequests"));
 const AdminNotifications = lazy(() => import("@/pages/admin/AdminNotifications"));
 const AdminSettings = lazy(() => import("@/pages/admin/AdminSettings"));
@@ -154,7 +157,7 @@ const App = () => {
       <TooltipProvider>
         <Sonner />
         <BrowserRouter>
-          <NativeOAuthDeepLinkHandler />
+          <AndroidOAuthV2Handler />
           <RouteSEO />
           <ScrollToTop />
           <Suspense fallback={<div className="pt-24 pb-16 text-center font-body text-muted-foreground">Loading…</div>}>
@@ -177,6 +180,7 @@ const App = () => {
               <Route path="/contact" element={<PublicLayout><Contact /></PublicLayout>} />
               <Route path="/terms" element={<PublicLayout><Terms /></PublicLayout>} />
               <Route path="/privacy" element={<PublicLayout><Privacy /></PublicLayout>} />
+              <Route path="/delete-account" element={<PublicLayout><DeleteAccount /></PublicLayout>} />
               <Route path="/cancellation-policy" element={<PublicLayout><CancellationPolicy /></PublicLayout>} />
               <Route path="/verify-booking" element={<PublicLayout><VerifyBooking /></PublicLayout>} />
 
@@ -226,11 +230,13 @@ const App = () => {
                 <Route path="scan" element={<PartnerQRScannerPage isAdmin />} />
                 <Route path="payments" element={<AdminPayments />} />
                 <Route path="partner-payouts" element={<AdminPartnerPayouts />} />
+                <Route path="bank-verification" element={<AdminBankVerification />} />
                 <Route path="operations" element={<AdminOperations />} />
                 <Route path="channel-manager" element={<AdminChannelManager />} />
                 <Route path="products" element={<ManageProducts />} />
                 <Route path="orders" element={<AdminOrders />} />
                 <Route path="users" element={<ManageUsers />} />
+                <Route path="account-deletion-requests" element={<AdminAccountDeletionRequests />} />
                 <Route path="cancellations" element={<AdminCancellations />} />
                 <Route path="policies" element={<AdminBusinessPolicies />} />
                 <Route path="revenue" element={<AdminRevenue />} />

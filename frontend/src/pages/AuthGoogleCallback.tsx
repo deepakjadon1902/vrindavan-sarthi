@@ -1,44 +1,84 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
+import {
+  clearPendingGoogleOAuth,
+  exchangeWebsiteGoogleOAuth,
+  normalizeOAuthRedirectPath,
+  parseAndCleanGoogleOAuthCallback,
+  takePendingGoogleOAuth,
+} from '@/lib/oauthHandoff';
+
+const callbackErrorMessage = (code: string | null) => {
+  switch (code) {
+    case 'oauth_cancelled': return 'Google sign-in was cancelled.';
+    case 'oauth_expired': return 'This Google sign-in attempt expired. Please try again.';
+    case 'account_link_required': return 'This email already has an account. Sign in with your existing method; Google linking is not available yet.';
+    default: return 'Google sign-in could not be completed. Please try again.';
+  }
+};
 
 const AuthGoogleCallback = () => {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const started = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
-  const token = useMemo(() => params.get('token'), [params]);
-  const redirect = useMemo(() => params.get('redirect'), [params]);
-
   useEffect(() => {
-    let cancelled = false;
+    if (started.current) return;
+    started.current = true;
+    let active = true;
+
     const run = async () => {
-      if (!token) {
-        setError('Missing token');
+      let callback;
+      try {
+        callback = parseAndCleanGoogleOAuthCallback(window.location, (url) => {
+          window.history.replaceState({}, document.title, url);
+        });
+      } catch {
+        clearPendingGoogleOAuth();
+        if (active) setError(callbackErrorMessage(null));
         return;
       }
 
-      const result = await useAuthStore.getState().completeOAuth(token);
-      if (cancelled) return;
-
-      if (!result.success) {
-        setError(result.error || 'Login failed');
+      const pending = takePendingGoogleOAuth();
+      if (callback.legacyTokenPresent) {
+        clearPendingGoogleOAuth();
+        if (active) setError('This callback is not valid for website sign-in. Please start again.');
+        return;
+      }
+      if (callback.error) {
+        if (active) setError(callbackErrorMessage(callback.error));
+        return;
+      }
+      if (!callback.code || !pending) {
+        if (active) setError(callbackErrorMessage(null));
         return;
       }
 
-      const user = useAuthStore.getState().user;
-      if (redirect) return navigate(redirect, { replace: true });
+      try {
+        const result = await exchangeWebsiteGoogleOAuth(callback.code, pending.verifier);
+        if (typeof result?.token !== 'string' || !result.token) throw new Error('Invalid handoff response');
+        const completed = await useAuthStore.getState().completeOAuth(result.token);
+        if (!active) return;
+        if (!completed.success) {
+          setError(callbackErrorMessage(null));
+          return;
+        }
 
-      if (user?.role === 'partner') return navigate('/partner', { replace: true });
-      if (user?.role === 'admin') return navigate('/admin', { replace: true });
-      return navigate('/', { replace: true });
+        const redirectPath = normalizeOAuthRedirectPath(result.redirectPath);
+        if (redirectPath) return navigate(redirectPath, { replace: true });
+        const user = useAuthStore.getState().user;
+        if (user?.role === 'partner') return navigate('/partner', { replace: true });
+        if (user?.role === 'admin') return navigate('/admin', { replace: true });
+        return navigate('/', { replace: true });
+      } catch {
+        if (active) setError(callbackErrorMessage(null));
+      }
     };
 
-    run();
-    return () => {
-      cancelled = true;
-    };
-  }, [navigate, redirect, token]);
+    void run();
+    return () => { active = false; };
+  }, [navigate]);
 
   if (error) {
     return (

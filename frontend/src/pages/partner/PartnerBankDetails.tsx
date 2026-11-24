@@ -8,6 +8,7 @@ import { getApiErrorMessage } from '@/lib/apiError';
 const PartnerBankDetails = () => {
   const token = useAuthStore((s) => s.token);
   const [isSaving, setIsSaving] = useState(false);
+  const [verificationStatus, setVerificationStatus] = useState<'pending' | 'verified' | 'unverified' | null>(null);
   const [form, setForm] = useState({
     account_holder_name: '',
     bank_name: '',
@@ -22,6 +23,7 @@ const PartnerBankDetails = () => {
       try {
         const res = await api.get('/partner/bank-details', withAuth(token));
         const data = res.data?.data || {};
+        setVerificationStatus(data.verificationStatus || (data.verified ? 'verified' : 'unverified'));
         setForm({
           account_holder_name: data.account_holder_name || '',
           bank_name: data.bank_name || '',
@@ -44,13 +46,14 @@ const PartnerBankDetails = () => {
       setIsSaving(true);
       const res = await api.put('/partner/bank-details', form, withAuth(token));
       const data = res.data?.data || {};
+      setVerificationStatus(data.verificationStatus || (data.verified ? 'verified' : 'unverified'));
       setForm((prev) => ({
         ...prev,
         account_number: data.account_number || prev.account_number,
         confirm_account_number: data.account_number || prev.confirm_account_number,
         ifsc_code: data.ifsc_code || prev.ifsc_code,
       }));
-      toast.success('Bank details saved');
+      toast.success(data.verificationStatus === 'pending' ? 'Bank details saved and sent for verification' : 'Bank details saved');
     } catch (err: unknown) {
       toast.error(getApiErrorMessage(err, 'Failed to save bank details'));
     } finally {
@@ -64,6 +67,13 @@ const PartnerBankDetails = () => {
         <h2 className="font-heading text-xl font-bold text-foreground">Bank Details</h2>
         <p className="font-body text-xs text-muted-foreground">Used by admin for partner payout settlements.</p>
       </div>
+
+      {verificationStatus && (
+        <div className="rounded-lg border border-brand-gold/30 bg-brand-cream p-4 text-sm">
+          <span className="font-semibold capitalize">Verification: {verificationStatus}</span>
+          {verificationStatus === 'pending' && <p className="mt-1 text-xs text-muted-foreground">A separate authorized reviewer must verify changed bank details before settlement can be marked paid.</p>}
+        </div>
+      )}
 
       <form onSubmit={submit} className="bg-card border border-border rounded-xl p-6 space-y-5">
         <div className="flex items-center gap-3 rounded-xl border border-brand-gold/20 bg-brand-cream p-4">

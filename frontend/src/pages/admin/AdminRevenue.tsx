@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { api, withAuth } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
+import { hasAdminPermission } from '@/lib/adminPermissions';
 
 type RevenueSummary = {
   period: string;
@@ -50,6 +51,8 @@ const formatCurrency = (val?: number) => `₹${Number(val || 0).toLocaleString('
 
 const AdminRevenue = () => {
   const token = useAuthStore((s) => s.token);
+  const adminRole = useAuthStore((s) => s.user?.adminRole);
+  const canViewFinance = hasAdminPermission(adminRole, 'view_finance');
   const [data, setData] = useState<RevenueSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState<string>('allTime');
@@ -73,8 +76,11 @@ const AdminRevenue = () => {
   };
 
   useEffect(() => {
+    if (!canViewFinance) return;
     void fetchRevenue();
-  }, [token, period]);
+  }, [canViewFinance, token, period]);
+
+  if (!canViewFinance) return <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">You do not have permission to view finance reports.</div>;
 
   return (
     <div className="space-y-6">

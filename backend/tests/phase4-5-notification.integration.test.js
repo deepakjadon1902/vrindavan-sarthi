@@ -15,33 +15,100 @@ const {
   ensureBookingRequiresActionAlarmNotifications,
   ensureDharamshalaPropertyReviewAlarmNotifications,
 } = require('../utils/notificationDelivery');
+const { TEST_DB_NAME, validateTestMongoTarget } = require('./helpers/testMongoTarget');
+const { createTestRunOwnership } = require('./helpers/testRunOwnership');
 
-const TEST_DB_NAME = 'vrindavan_sarthi_test';
 const TEST_MONGO_URI = process.env.PHASE_2_1_MONGO_URI;
 const TEST_CONNECT_TIMEOUT_MS = 10_000;
 const TEST_SERVER_SELECTION_TIMEOUT_MS = 15_000;
+const TEST_CONNECT_OPTIONS = Object.freeze({
+  serverSelectionTimeoutMS: TEST_SERVER_SELECTION_TIMEOUT_MS,
+  connectTimeoutMS: TEST_CONNECT_TIMEOUT_MS,
+});
 const TEST_RUN = `P45-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const TEST_DEVICE_ID = `${TEST_RUN}-device`;
 const ALARM_PUSH_ATTEMPTS_PER_RECIPIENT = 6;
+const trackedIds = new Map();
+const trackedNotificationKeys = new Set();
+const ownership = createTestRunOwnership({
+  runId: TEST_RUN,
+  trackedIds,
+  mongoose,
+});
+const { createOwned, createOwnedMany, trackRelated, registerRunKey, idsFor, ownsId, releaseOwned, clearOwnership } = ownership;
+registerRunKey(TEST_DEVICE_ID);
 let setupError = null;
 
-const getConfiguredTestDbName = () => {
-  if (!TEST_MONGO_URI) throw new Error('PHASE_2_1_MONGO_URI is required for Phase 4.5 Atlas integration tests');
-  return new URL(TEST_MONGO_URI).pathname.replace(/^\//, '').split('?')[0];
+const validateTestTarget = ({ requireConnected = false } = {}) => {
+  validateTestMongoTarget({
+    uri: TEST_MONGO_URI,
+    nodeEnv: process.env.NODE_ENV,
+    nodeTlsRejectUnauthorized: process.env.NODE_TLS_REJECT_UNAUTHORIZED,
+    nodeOptions: process.env.NODE_OPTIONS,
+    connectOptions: TEST_CONNECT_OPTIONS,
+    requireConnected,
+    connectedDbName: mongoose.connection.db?.databaseName,
+  });
 };
 
-const mustUseSafeTestDatabase = () => {
-  if (process.env.NODE_ENV === 'production') throw new Error('Refusing Phase 4.5 tests with NODE_ENV=production');
-  const dbName = mongoose.connection.db?.databaseName || getConfiguredTestDbName();
-  if (dbName !== TEST_DB_NAME) throw new Error(`Refusing cleanup against non-test database: ${dbName}`);
+const mustUseSafeTestDatabase = () => validateTestTarget({ requireConnected: true });
+const collectExactIds = async (Model, filter, evidence) => {
+  if (!filter) return [];
+  const projection = ['_id', ...(evidence?.references || []).map(({ field }) => field), ...(evidence?.runKeyFields || [])];
+  const documents = await Model.find(filter).select(projection.join(' ')).lean();
+  trackRelated(Model, documents, evidence);
+  return documents.map((document) => document._id);
+};
+const deleteExactIds = async (Model, ids) => {
+  const requestedIds = [...new Map(ids.map((id) => [String(id), id])).values()];
+  const unownedIds = requestedIds.filter((id) => !ownsId(Model, id));
+  if (unownedIds.length) throw new Error('Refusing test cleanup for ids not owned by this test run');
+  const uniqueIds = requestedIds;
+  if (!uniqueIds.length) return;
+  mustUseSafeTestDatabase();
+  const deletion = await Model.deleteMany({ _id: { $in: uniqueIds } });
+  if (deletion?.acknowledged === false) throw new Error('Cleanup delete was not acknowledged; ownership retained for retry');
+  releaseOwned(Model, uniqueIds);
+};
+const cleanup = async () => {
+  mustUseSafeTestDatabase();
+  const bookingIds = idsFor(Booking);
+  const userIds = idsFor(User);
+  const deliveryRefs = [
+    ...(bookingIds.length ? [{ bookingId: { $in: bookingIds } }] : []),
+    ...(trackedNotificationKeys.size ? [{ notificationKey: { $in: [...trackedNotificationKeys] } }] : []),
+  ];
+  if (deliveryRefs.length) {
+    const deliveryIds = await collectExactIds(NotificationDelivery, { $or: deliveryRefs }, {
+      references: [{ field: 'bookingId', Model: Booking }],
+      runKeyFields: ['notificationKey'],
+    });
+    await deleteExactIds(NotificationDelivery, deliveryIds);
+  }
+  if (bookingIds.length) {
+    const partnerNotificationIds = await collectExactIds(PartnerNotification, { bookingId: { $in: bookingIds } }, {
+      references: [{ field: 'bookingId', Model: Booking }],
+    });
+    await deleteExactIds(PartnerNotification, partnerNotificationIds);
+  }
+  if (userIds.length) {
+    const deviceIds = await collectExactIds(NotificationDevice, { userId: { $in: userIds }, deviceId: TEST_DEVICE_ID }, {
+      references: [{ field: 'userId', Model: User }],
+      runKeyFields: ['deviceId'],
+    });
+    await deleteExactIds(NotificationDevice, deviceIds);
+  }
+  for (const Model of [NotificationDelivery, PartnerNotification, NotificationDevice, Booking, Hotel, User]) {
+    await deleteExactIds(Model, idsFor(Model));
+  }
+  clearOwnership();
+  trackedNotificationKeys.clear();
 };
 
 test.before(async () => {
   try {
-    mustUseSafeTestDatabase();
-    await mongoose.connect(TEST_MONGO_URI, {
-      serverSelectionTimeoutMS: TEST_SERVER_SELECTION_TIMEOUT_MS,
-      connectTimeoutMS: TEST_CONNECT_TIMEOUT_MS,
-    });
+    validateTestTarget();
+    await mongoose.connect(TEST_MONGO_URI, TEST_CONNECT_OPTIONS);
     mustUseSafeTestDatabase();
     await NotificationDelivery.createIndexes();
     await PartnerNotification.createIndexes();
@@ -53,17 +120,7 @@ test.before(async () => {
 
 test.after(async () => {
   if (!setupError && mongoose.connection.readyState === 1) {
-    await NotificationDelivery.deleteMany({ notificationKey: new RegExp(`^notification:test:${TEST_RUN}`) });
-    await PartnerNotification.deleteMany({
-      $or: [
-        { title: new RegExp(TEST_RUN) },
-        { 'metadata.bookingCode': new RegExp(TEST_RUN) },
-      ],
-    });
-    await NotificationDevice.deleteMany({ deviceId: new RegExp(`^${TEST_RUN}`) });
-    await Booking.deleteMany({ bookingId: new RegExp(`^${TEST_RUN}`) });
-    await Hotel.deleteMany({ name: new RegExp(`^${TEST_RUN}`) });
-    await User.deleteMany({ email: new RegExp(`@${TEST_RUN}\\.test$`) });
+    await cleanup();
   }
   await mongoose.disconnect();
 });
@@ -84,6 +141,8 @@ test('safe isolated MongoDB test database is available', () => {
 dbTest('concurrent create-or-get produces exactly one NotificationDelivery', async () => {
   const bookingId = new mongoose.Types.ObjectId();
   const key = buildNotificationKey('test', TEST_RUN, 'booking', bookingId, 'invoice');
+  trackedNotificationKeys.add(key);
+  registerRunKey(key);
 
   const results = await Promise.allSettled(Array.from({ length: 12 }, () =>
     createOrGetNotificationDelivery({
@@ -104,13 +163,13 @@ dbTest('concurrent create-or-get produces exactly one NotificationDelivery', asy
 });
 
 dbTest('confirmed booking alarm routes to admin and exact property partner idempotently', async () => {
-  const [admin, partnerA, partnerB, customer] = await User.create([
+  const [admin, partnerA, partnerB, customer] = await createOwnedMany(User, [
     { name: 'Admin', email: `admin@${TEST_RUN}.test`, password: 'x', role: 'admin', phone: '1' },
     { name: 'Partner A', email: `partner-a@${TEST_RUN}.test`, password: 'x', role: 'partner', partnerStatus: 'approved', phone: '2' },
     { name: 'Partner B', email: `partner-b@${TEST_RUN}.test`, password: 'x', role: 'partner', partnerStatus: 'approved', phone: '3' },
     { name: 'Customer', email: `customer@${TEST_RUN}.test`, password: 'x', role: 'user', phone: '4' },
   ]);
-  const [hotelA, hotelB] = await Hotel.create([{
+  const [hotelA, hotelB] = await createOwnedMany(Hotel, [{
     name: `${TEST_RUN} Hotel A`,
     location: 'Vrindavan',
     googleMapLink: 'Vrindavan',
@@ -129,7 +188,7 @@ dbTest('confirmed booking alarm routes to admin and exact property partner idemp
     status: 'active',
     approvalStatus: 'approved',
   }]);
-  const [bookingA, bookingB] = await Booking.create([{
+  const [bookingA, bookingB] = await createOwnedMany(Booking, [{
     bookingId: `${TEST_RUN}-BOOKING-A`,
     bookingType: 'room_type',
     itemId: String(hotelA._id),
@@ -188,13 +247,13 @@ dbTest('confirmed booking alarm routes to admin and exact property partner idemp
 });
 
 dbTest('dharamshala property review request raises critical alarm for admin and exact partner', async () => {
-  const [admin, partnerA, partnerB, customer] = await User.create([
+  const [admin, partnerA, partnerB, customer] = await createOwnedMany(User, [
     { name: 'DR Admin', email: `dr-admin@${TEST_RUN}.test`, password: 'x', role: 'admin', phone: '11' },
     { name: 'DR Partner A', email: `dr-partner-a@${TEST_RUN}.test`, password: 'x', role: 'partner', partnerStatus: 'approved', phone: '12' },
     { name: 'DR Partner B', email: `dr-partner-b@${TEST_RUN}.test`, password: 'x', role: 'partner', partnerStatus: 'approved', phone: '13' },
     { name: 'DR Customer', email: `dr-customer@${TEST_RUN}.test`, password: 'x', role: 'user', phone: '14' },
   ]);
-  const hotelA = await Hotel.create({
+  const hotelA = await createOwned(Hotel, {
     name: `${TEST_RUN} Dharamshala A`,
     propertyType: 'dharamshala',
     location: 'Vrindavan',
@@ -205,7 +264,7 @@ dbTest('dharamshala property review request raises critical alarm for admin and 
     status: 'active',
     approvalStatus: 'approved',
   });
-  const booking = await Booking.create({
+  const booking = await createOwned(Booking, {
     bookingId: `${TEST_RUN}-DR-1`,
     bookingType: 'room_type',
     service_billing_model: 'dharamshala_booking',
@@ -254,12 +313,12 @@ dbTest('dharamshala property review request raises critical alarm for admin and 
 });
 
 dbTest('admin-owned dharamshala request raises actionable alarm only for admins', async () => {
-  const [admin, partner, customer] = await User.create([
+  const [admin, partner, customer] = await createOwnedMany(User, [
     { name: 'Owner Admin', email: `owner-admin@${TEST_RUN}.test`, password: 'x', role: 'admin', phone: '31' },
     { name: 'Owner Partner', email: `owner-partner@${TEST_RUN}.test`, password: 'x', role: 'partner', partnerStatus: 'approved', phone: '32' },
     { name: 'Owner Customer', email: `owner-customer@${TEST_RUN}.test`, password: 'x', role: 'user', phone: '33' },
   ]);
-  const hotel = await Hotel.create({
+  const hotel = await createOwned(Hotel, {
     name: `${TEST_RUN} Admin Dharamshala`,
     propertyType: 'dharamshala',
     location: 'Vrindavan',
@@ -268,7 +327,7 @@ dbTest('admin-owned dharamshala request raises actionable alarm only for admins'
     status: 'active',
     approvalStatus: 'approved',
   });
-  const booking = await Booking.create({
+  const booking = await createOwned(Booking, {
     bookingId: `${TEST_RUN}-ADMIN-DR-1`,
     bookingType: 'room_type',
     service_billing_model: 'dharamshala_booking',
@@ -303,13 +362,13 @@ dbTest('admin-owned dharamshala request raises actionable alarm only for admins'
 });
 
 dbTest('pending booking that needs action raises critical alarm for admin and exact partner', async () => {
-  const [admin, partnerA, partnerB, customer] = await User.create([
+  const [admin, partnerA, partnerB, customer] = await createOwnedMany(User, [
     { name: 'Action Admin', email: `action-admin@${TEST_RUN}.test`, password: 'x', role: 'admin', phone: '21' },
     { name: 'Action Partner A', email: `action-partner-a@${TEST_RUN}.test`, password: 'x', role: 'partner', partnerStatus: 'approved', phone: '22' },
     { name: 'Action Partner B', email: `action-partner-b@${TEST_RUN}.test`, password: 'x', role: 'partner', partnerStatus: 'approved', phone: '23' },
     { name: 'Action Customer', email: `action-customer@${TEST_RUN}.test`, password: 'x', role: 'user', phone: '24' },
   ]);
-  const hotelA = await Hotel.create({
+  const hotelA = await createOwned(Hotel, {
     name: `${TEST_RUN} Action Hotel A`,
     location: 'Vrindavan',
     googleMapLink: 'Vrindavan',
@@ -319,7 +378,7 @@ dbTest('pending booking that needs action raises critical alarm for admin and ex
     status: 'active',
     approvalStatus: 'approved',
   });
-  const booking = await Booking.create({
+  const booking = await createOwned(Booking, {
     bookingId: `${TEST_RUN}-ACTION-1`,
     bookingType: 'room_type',
     propertyType: 'hotel',
@@ -360,7 +419,7 @@ dbTest('pending booking that needs action raises critical alarm for admin and ex
 });
 
 dbTest('notification devices are unique per authenticated user and device id', async () => {
-  const user = await User.create({
+  const user = await createOwned(User, {
     name: 'Device Partner',
     email: `device-partner@${TEST_RUN}.test`,
     password: 'x',
@@ -369,15 +428,15 @@ dbTest('notification devices are unique per authenticated user and device id', a
     phone: '5',
   });
   const first = await NotificationDevice.findOneAndUpdate(
-    { userId: user._id, deviceId: `${TEST_RUN}-device` },
-    { $set: { userId: user._id, role: 'partner', deviceId: `${TEST_RUN}-device`, permissionStatus: 'granted' } },
+    { userId: user._id, deviceId: TEST_DEVICE_ID },
+    { $set: { userId: user._id, role: 'partner', deviceId: TEST_DEVICE_ID, permissionStatus: 'granted' } },
     { upsert: true, new: true }
   );
   const second = await NotificationDevice.findOneAndUpdate(
-    { userId: user._id, deviceId: `${TEST_RUN}-device` },
-    { $set: { userId: user._id, role: 'partner', deviceId: `${TEST_RUN}-device`, permissionStatus: 'denied' } },
+    { userId: user._id, deviceId: TEST_DEVICE_ID },
+    { $set: { userId: user._id, role: 'partner', deviceId: TEST_DEVICE_ID, permissionStatus: 'denied' } },
     { upsert: true, new: true }
   );
   assert.equal(String(first._id), String(second._id));
-  assert.equal(await NotificationDevice.countDocuments({ userId: user._id, deviceId: `${TEST_RUN}-device` }), 1);
+  assert.equal(await NotificationDevice.countDocuments({ userId: user._id, deviceId: TEST_DEVICE_ID }), 1);
 });

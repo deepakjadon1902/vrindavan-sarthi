@@ -76,25 +76,34 @@ Vrindavan Sarthi is not liable for the quality of services provided by third-par
 8. Contact
 For questions about these Terms, contact us at vrindavansarthi108@gmail.com or visit our Contact page.`,
   privacyPolicy: `1. Information We Collect
-We collect personal information you provide during registration: name, email, phone number, address. For partners, we also collect business details including GST number and business address.
+Depending on how you use Vrindavan Sarthi, we collect account details such as name, email address, phone number, profile image, address, authentication provider and account identifier. Passwords are stored as password hashes. Google sign-in may provide a Google account subject identifier, email, name and email-verification result. We collect booking and guest details, property and room listing data, support messages, account preferences, security/audit events and notification delivery/device subscription details.
 
-2. How We Use Your Information
-Your information is used to: process bookings, communicate booking confirmations, improve our services, send relevant updates, and comply with legal obligations.
+2. Partner and Property Information
+Partner accounts may submit business name, business type, GST number, business address and contact details, payout bank details, property ownership/business documents and identity or KYC documents. Hotel, room, cab and tour listing information is used to operate and display services. Access to KYC documents and financial details is restricted by account ownership and staff permissions.
 
-3. Data Sharing
-We share necessary booking details with service providers (hotels, cab drivers) to fulfill your reservations. We do not sell your personal data to third parties.
+3. Booking and Payment Information
+We process guest names and contact details, travel dates, booking status, payment status, refund and cancellation references, and related support or dispute information. Razorpay provides payment checkout and processing; the platform receives payment and transaction references and status information needed to manage bookings and refunds. Do not enter card security codes or payment credentials into Vrindavan Sarthi forms.
 
-4. Data Security
-We implement industry-standard security measures to protect your personal information. However, no method of transmission over the Internet is 100% secure.
+4. Location, Camera and Notifications
+If you choose a location-based search feature and grant permission, the app/browser can provide location to help find nearby services. Partner/admin QR check-in uses the device camera only when you start the scanner and grant access. Notifications may use browser push subscription data or device registration details where the feature is enabled and permission is granted.
 
-5. Cookies
-We use cookies and local storage to maintain your session, remember preferences, and improve user experience on the platform.
+5. How We Use Information
+We use information to create and secure accounts, provide sign-in and verification, manage listings and bookings, process payments/refunds, communicate service updates, respond to support requests, prevent fraud and abuse, maintain operational records, and meet applicable obligations. We do not use location or camera access continuously; these are requested for the relevant feature.
 
-6. Your Rights
-You have the right to access, update, or delete your personal information at any time through your profile settings or by contacting our support team.
+6. Service Providers and Sharing
+We share booking details with the relevant accommodation, transport or tour partner to fulfil a reservation. Payment processing uses Razorpay. Google processes Google sign-in. Backend hosting and database storage use the configured hosting/database providers; uploaded media and partner documents use configured Cloudinary storage. Email verification and service messages use the email delivery provider configured for the service. These providers process data to support the requested service under their own terms and privacy policies. The operator must confirm all provider and advertising/analytics sharing before publishing this policy.
 
-7. Contact Us
-For privacy-related inquiries, contact us at vrindavansarthi108@gmail.com or through our Contact page.`,
+7. Storage, Security and Session Data
+The website and embedded Android WebView persist the current authentication session in browser storage; Android Google OAuth transaction verifiers use the configured secure-storage plugin. The app transmits API traffic over HTTPS in production. We use access controls for sensitive partner documents and financial data. No transmission or storage method can be represented as risk-free; provider-specific at-rest encryption and retention configuration must be confirmed by the operator.
+
+8. Retention and Account Deletion
+You may submit a verified account deletion request from your profile or at /delete-account. Account access is blocked when processing begins. After the required review and approved data-handling actions, direct identity, contact, credential, bank and eligible private document fields are removed. A minimal pseudonymous account tombstone and deletion-request review record may remain so historical references and the review trail do not break; each retained category requires a documented owner decision, approved basis and retention period. Existing bearer tokens are rejected. Approved booking anonymization removes guest contact details, names, signatures and free-text identifiers while preserving necessary booking and inventory facts. Pending bookings, payments/refunds, unresolved support cases and partner property ownership must be resolved before completion. Payment, ledger, audit, provider and backup records are not automatically erased: each category requires a documented owner decision. Partner listings must be transferred before the account can be deleted. Profile media and third-party copies may require a separately evidenced provider deletion action. No fixed processing time or legal retention period is promised by this policy; unresolved categories remain blocked until the responsible owner and legal reviewer decide how they must be handled.
+
+9. Cookies and Local Storage
+The website uses browser storage for authentication state, app settings, and session-scoped OAuth/deletion-status handoffs. A service worker and push subscription may be used where browser notifications are enabled. Logging out clears the local authenticated app state. You can manage browser permissions and clear site storage in your browser settings.
+
+10. Contact and Policy Updates
+For privacy questions or help with a deletion request, use the Contact page or email the published support contact shown there. This policy must be reviewed and updated by the service operator when providers, data handling, retention rules or app features change.`,
   partnerTerms: `1. Listing Accuracy
 Partners must list only genuine, lawful, owner-authorized hotels, rooms, cabs, and services. Images, room inventory, amenities, maps, pricing, policies, and availability must remain accurate.
 
@@ -143,6 +152,10 @@ const normalizeBrandValue = (value: string, fallback: string) => normalizeBrandT
 
 const normalizeSettings = (raw: unknown): AppSettings => {
   const obj = isRecord(raw) ? raw : {};
+  const configuredPrivacyPolicy = normalizeBrandValue(getString(obj, 'privacyPolicy'), defaultSettings.privacyPolicy);
+  const privacyPolicy = /delete.{0,200}through your profile settings|profile settings.{0,200}delete|account record is removed/i.test(configuredPrivacyPolicy)
+    ? defaultSettings.privacyPolicy
+    : configuredPrivacyPolicy;
   return {
     ...defaultSettings,
     siteName: normalizeBrandValue(getString(obj, 'siteName'), defaultSettings.siteName),
@@ -161,7 +174,7 @@ const normalizeSettings = (raw: unknown): AppSettings => {
     shopEnabled: getBoolean(obj, 'shopEnabled', defaultSettings.shopEnabled),
     trackOrderEnabled: getBoolean(obj, 'trackOrderEnabled', defaultSettings.trackOrderEnabled),
     termsOfService: normalizeBrandValue(getString(obj, 'termsOfService'), defaultSettings.termsOfService),
-    privacyPolicy: normalizeBrandValue(getString(obj, 'privacyPolicy'), defaultSettings.privacyPolicy),
+    privacyPolicy,
     partnerTerms: normalizeBrandValue(getString(obj, 'partnerTerms'), defaultSettings.partnerTerms),
     partnerPolicies: normalizeBrandValue(getString(obj, 'partnerPolicies'), defaultSettings.partnerPolicies),
   };

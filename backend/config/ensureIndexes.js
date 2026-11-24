@@ -21,6 +21,8 @@ const ChannelConnection = require('../models/ChannelConnection');
 const ChannelReconciliation = require('../models/ChannelReconciliation');
 const AuditLog = require('../models/AuditLog');
 const EmailOtp = require('../models/EmailOtp');
+const User = require('../models/User');
+const OAuthTransaction = require('../models/OAuthTransaction');
 const mongoose = require('mongoose');
 
 const ensureIndexesOnce = (() => {
@@ -43,6 +45,23 @@ const ensureIndexesOnce = (() => {
         if (msg.toLowerCase().includes('existing index has the same name')) continue;
         console.error(`Index ensure failed for ${Model.modelName}:`, msg);
       }
+    }
+
+    try {
+      // Create only the new Google subject index here; avoid syncing unrelated
+      // User indexes as part of the OAuth V2 rollout.
+      await User.collection.createIndex(
+        { googleId: 1 },
+        { unique: true, sparse: true, name: 'google_subject_unique' }
+      );
+    } catch {
+      console.error('Index ensure failed for User.googleId');
+    }
+
+    try {
+      await OAuthTransaction.createIndexes();
+    } catch {
+      console.error('Index ensure failed for OAuthTransaction');
     }
   };
 })();

@@ -1,26 +1,16 @@
 const express = require('express');
-const multer = require('multer');
 const Settings = require('../models/Settings');
 const { protect, authorize } = require('../middleware/auth');
 const { uploadDataUri, dataUriFromBuffer, getDefaultFolder, isCloudinaryEnabled } = require('../utils/cloudinary');
+const {
+  createSettingsImageUpload,
+  handleSettingsUploadError,
+  hasValidImageSignature,
+} = require('../utils/settingsImageUpload');
 const router = express.Router();
 
-const imageFileFilter = (req, file, cb) => {
-  if (file.mimetype && file.mimetype.startsWith('image/')) return cb(null, true);
-  cb(new Error('Only image uploads are allowed'));
-};
-
-const uploadLogo = multer({
-  storage: multer.memoryStorage(),
-  fileFilter: imageFileFilter,
-  limits: { fileSize: 2 * 1024 * 1024 },
-});
-
-const uploadFavicon = multer({
-  storage: multer.memoryStorage(),
-  fileFilter: imageFileFilter,
-  limits: { fileSize: 1 * 1024 * 1024 },
-});
+const uploadLogo = createSettingsImageUpload({ fileSize: 2 * 1024 * 1024 });
+const uploadFavicon = createSettingsImageUpload({ fileSize: 1 * 1024 * 1024 });
 
 // Get settings (public)
 router.get('/', async (req, res) => {
@@ -53,9 +43,12 @@ router.put('/', protect, authorize('admin'), async (req, res) => {
 });
 
 // Upload logo (admin only)
-router.post('/logo', protect, authorize('admin'), uploadLogo.single('file'), async (req, res) => {
+router.post('/logo', protect, authorize('admin'), handleSettingsUploadError(uploadLogo.single('file')), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ success: false, message: 'Missing file' });
+    if (!hasValidImageSignature(req.file.buffer, req.file.mimetype)) {
+      return res.status(400).json({ success: false, code: 'INVALID_IMAGE_CONTENT', message: 'Uploaded file is not a valid supported image.' });
+    }
 
     let settings = await Settings.findOne();
     if (!settings) settings = await Settings.create({});
@@ -78,9 +71,12 @@ router.post('/logo', protect, authorize('admin'), uploadLogo.single('file'), asy
 });
 
 // Upload favicon (admin only)
-router.post('/favicon', protect, authorize('admin'), uploadFavicon.single('file'), async (req, res) => {
+router.post('/favicon', protect, authorize('admin'), handleSettingsUploadError(uploadFavicon.single('file')), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ success: false, message: 'Missing file' });
+    if (!hasValidImageSignature(req.file.buffer, req.file.mimetype)) {
+      return res.status(400).json({ success: false, code: 'INVALID_IMAGE_CONTENT', message: 'Uploaded file is not a valid supported image.' });
+    }
 
     let settings = await Settings.findOne();
     if (!settings) settings = await Settings.create({});

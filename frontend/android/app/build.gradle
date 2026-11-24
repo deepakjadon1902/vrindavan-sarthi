@@ -1,5 +1,57 @@
 apply plugin: 'com.android.application'
 
+def androidProductionAssetMarker = file('src/main/assets/public/vrs-android-build-mode.txt')
+def androidProductionAssetMarkerValue = 'vrs-android-production-api-v1'
+def releaseSigningEnv = [
+    storeFile: System.getenv('VRS_UPLOAD_STORE_FILE'),
+    storePassword: System.getenv('VRS_UPLOAD_STORE_PASSWORD'),
+    keyAlias: System.getenv('VRS_UPLOAD_KEY_ALIAS'),
+    keyPassword: System.getenv('VRS_UPLOAD_KEY_PASSWORD'),
+]
+def hasReleaseSigning = releaseSigningEnv.values().every { value -> value != null && !value.trim().isEmpty() }
+
+tasks.register('verifyAndroidProductionApiAssets') {
+    doLast {
+        if (!androidProductionAssetMarker.isFile()) {
+            throw new GradleException('Android release web assets are missing. Run "npm run android:prepare" from the frontend directory first.')
+        }
+
+        def markerValue
+        try {
+            markerValue = androidProductionAssetMarker.getText('UTF-8').trim()
+        } catch (Exception ignored) {
+            throw new GradleException('Android release web assets could not be verified. Run "npm run android:prepare" from the frontend directory first.')
+        }
+
+        if (markerValue != androidProductionAssetMarkerValue) {
+            throw new GradleException('Android release web assets were not built with the validated Android production API configuration. Run "npm run android:prepare" from the frontend directory first.')
+        }
+    }
+}
+
+tasks.register('verifyAndroidReleaseSigning') {
+    doLast {
+        if (!hasReleaseSigning) {
+            throw new GradleException('Release signing is not configured. Supply VRS_UPLOAD_STORE_FILE, VRS_UPLOAD_STORE_PASSWORD, VRS_UPLOAD_KEY_ALIAS, and VRS_UPLOAD_KEY_PASSWORD through a secure local or CI secret environment.')
+        }
+
+        def keyFile = new File(releaseSigningEnv.storeFile)
+        if (!keyFile.isAbsolute() || !keyFile.isFile()) {
+            throw new GradleException('The configured upload keystore is unavailable. Keep the keystore outside the repository and verify its local/CI path.')
+        }
+
+        def repositoryRoot = rootProject.projectDir.parentFile.parentFile.canonicalFile.toPath()
+        if (keyFile.canonicalFile.toPath().startsWith(repositoryRoot)) {
+            throw new GradleException('The upload keystore must be stored outside the repository.')
+        }
+    }
+}
+
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    dependsOn 'verifyAndroidProductionApiAssets'
+    dependsOn 'verifyAndroidReleaseSigning'
+}
+
 android {
     namespace = "com.vrindavansarthi.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,9 +68,22 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    if (hasReleaseSigning) {
+        signingConfigs {
+            releaseUpload {
+                storeFile file(releaseSigningEnv.storeFile)
+                storePassword releaseSigningEnv.storePassword
+                keyAlias releaseSigningEnv.keyAlias
+                keyPassword releaseSigningEnv.keyPassword
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.releaseUpload
+            }
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }

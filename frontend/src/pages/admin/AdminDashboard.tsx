@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { api, withAuth } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
+import { hasAdminPermission } from '@/lib/adminPermissions';
 
 type DashboardKpiData = {
   period: string;
@@ -33,7 +34,7 @@ type DashboardKpiData = {
     completed: number;
     cancelled: number;
   };
-  financials: {
+  financials: Partial<{
     totalBookingValue: number;
     onlineCollections: number;
     deskCollections: number;
@@ -42,7 +43,7 @@ type DashboardKpiData = {
     pendingPartnerRemittance: number;
     pendingRefundRequests: number;
     openComplaints: number;
-  };
+  }>;
 };
 
 const PERIODS = [
@@ -60,6 +61,8 @@ const formatCurrency = (val?: number) => `₹${Number(val || 0).toLocaleString('
 
 const AdminDashboard = () => {
   const token = useAuthStore((s) => s.token);
+  const adminRole = useAuthStore((s) => s.user?.adminRole);
+  const canViewFinance = hasAdminPermission(adminRole, 'view_finance');
   const [data, setData] = useState<DashboardKpiData | null>(null);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState<string>('allTime');
@@ -167,7 +170,7 @@ const AdminDashboard = () => {
       )}
 
       {/* Action Required Banner if pending items exist */}
-      {data && (data.financials.pendingRefundRequests > 0 || data.financials.openComplaints > 0 || data.properties.pending > 0 || data.partners.pending > 0) && (
+      {data && ((canViewFinance && (data.financials.pendingRefundRequests || 0) > 0) || (data.financials.openComplaints || 0) > 0 || data.properties.pending > 0 || data.partners.pending > 0) && (
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-amber-500/20 text-amber-600 rounded-lg">
@@ -176,7 +179,7 @@ const AdminDashboard = () => {
             <div>
               <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">Action Required Operations Pending</p>
               <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
-                {data.properties.pending} property approvals · {data.partners.pending} partner reviews · {data.financials.pendingRefundRequests} refund requests · {data.financials.openComplaints} open support cases
+                {data.properties.pending} property approvals · {data.partners.pending} partner reviews{canViewFinance ? ` · ${data.financials.pendingRefundRequests || 0} refund requests` : ''} · {data.financials.openComplaints || 0} open support cases
               </p>
             </div>
           </div>
@@ -186,7 +189,7 @@ const AdminDashboard = () => {
                 Review Properties →
               </Link>
             )}
-            {data.financials.pendingRefundRequests > 0 && (
+            {canViewFinance && (data.financials.pendingRefundRequests || 0) > 0 && (
               <Link to="/admin/cancellations" className="text-xs font-semibold text-amber-700 hover:text-amber-900 underline ml-2">
                 Manage Refunds →
               </Link>
@@ -205,7 +208,7 @@ const AdminDashboard = () => {
       )}
 
       {/* Section 1: Financial Overview KPIs */}
-      {data && (
+      {data && canViewFinance && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider flex items-center gap-2">

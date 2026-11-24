@@ -5,6 +5,7 @@ import { api, withAuth } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 import { getApiErrorMessage } from '@/lib/apiError';
 import RecordPagination, { useRecordPagination } from '@/components/shared/RecordPagination';
+import { hasAdminPermission } from '@/lib/adminPermissions';
 
 type PayoutPartner = {
   _id: string;
@@ -18,6 +19,7 @@ type PayoutPartner = {
     account_number?: string;
     ifsc_code?: string;
     verified?: boolean;
+    verificationStatus?: 'pending' | 'verified' | 'unverified';
     updatedAt?: string;
   };
   ledger?: {
@@ -53,12 +55,15 @@ const money = (value: unknown) => `Rs. ${Number(value || 0).toLocaleString('en-I
 
 const AdminPartnerPayouts = () => {
   const token = useAuthStore((s) => s.token);
+  const adminRole = useAuthStore((s) => s.user?.adminRole);
+  const canViewPayouts = hasAdminPermission(adminRole, 'view_finance') && hasAdminPermission(adminRole, 'view_partner_bank_details');
+  const canManageSettlements = hasAdminPermission(adminRole, 'manage_settlements');
   const [items, setItems] = useState<PayoutPartner[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [search, setSearch] = useState('');
 
   const load = async () => {
-    if (!token) return;
+    if (!token || !canViewPayouts) return;
     try {
       setIsLoading(true);
       const res = await api.get('/partner/payouts', withAuth(token));
@@ -74,7 +79,7 @@ const AdminPartnerPayouts = () => {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [canViewPayouts, token]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -138,12 +143,16 @@ const AdminPartnerPayouts = () => {
     }
   };
 
+  if (!canViewPayouts) {
+    return <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">You do not have permission to view partner payout and bank records.</div>;
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-heading text-2xl font-bold text-foreground">Partner Payouts</h2>
-          <p className="font-body text-xs text-muted-foreground">Verified partner bank details for offline settlements. Minimum payout: Rs. 1,000. Cycles: Monday and Wednesday.</p>
+          <p className="font-body text-xs text-muted-foreground">Partner settlement ledger and bank verification status. Only verified accounts can be marked settled. Minimum payout: Rs. 1,000. Cycles: Monday and Wednesday.</p>
         </div>
         <button onClick={exportCsv} disabled={filtered.length === 0} className="btn-crimson px-5 py-2.5 rounded-lg text-sm inline-flex items-center gap-2 disabled:opacity-50">
           <Download size={16} /> Download CSV
@@ -166,7 +175,7 @@ const AdminPartnerPayouts = () => {
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center">
             <Landmark size={42} className="mx-auto mb-3 text-muted-foreground/30" />
-            <p className="font-body text-sm text-muted-foreground">No verified bank details found.</p>
+            <p className="font-body text-sm text-muted-foreground">No partner bank details found.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -191,6 +200,9 @@ const AdminPartnerPayouts = () => {
                       <p className="text-muted-foreground">{p.bankDetails?.account_holder_name || '-'}</p>
                       <p className="text-muted-foreground">{p.bankDetails?.account_number || '-'}</p>
                       <p className="text-muted-foreground">{p.bankDetails?.ifsc_code || '-'}</p>
+                      <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] capitalize ${p.bankDetails?.verificationStatus === 'pending' ? 'bg-amber-500/10 text-amber-700' : p.bankDetails?.verificationStatus === 'unverified' || p.bankDetails?.verified === false ? 'bg-destructive/10 text-destructive' : 'bg-emerald-500/10 text-emerald-700'}`}>
+                        {p.bankDetails?.verificationStatus || (p.bankDetails?.verified === false ? 'unverified' : 'verified')}
+                      </span>
                     </td>
                     <td className="px-4 py-3 font-body text-sm font-semibold text-foreground">{money(p.ledger?.grossForHotel)}</td>
                     <td className="px-4 py-3 font-body text-sm text-muted-foreground">
@@ -235,13 +247,15 @@ const AdminPartnerPayouts = () => {
                       {p.ledger?.bookingCount ? <p className="mt-1 text-muted-foreground">{p.ledger.bookingCount} bookings</p> : null}
                     </td>
                     <td className="px-4 py-3">
+                      {canManageSettlements ? (
                       <button
                         onClick={() => void toggleSettled(p)}
-                        disabled={!p.ledger?.eligibleForPayout || !p.ledger?.isPayoutCycleToday}
+                        disabled={!p.ledger?.eligibleForPayout || !p.ledger?.isPayoutCycleToday || (!p.ledger?.isPaid && (p.bankDetails?.verificationStatus ? p.bankDetails.verificationStatus !== 'verified' || p.bankDetails.verified === false : p.bankDetails?.verified === false))}
                         className="px-3 py-1.5 rounded-lg text-xs font-body border border-border hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {p.ledger?.isPaid ? 'Mark Pending' : 'Mark as Paid'}
                       </button>
+                      ) : <span className="text-xs text-muted-foreground">Read only</span>}
                     </td>
                   </tr>
                 ))}

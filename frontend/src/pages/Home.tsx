@@ -250,7 +250,9 @@ const Home = () => {
       const res = await api.get('/hotels');
       const data = Array.isArray(res.data?.data) ? res.data.data : [];
       setHotels(data);
-      try { localStorage.setItem('vvs_hotels', JSON.stringify(data)); } catch {}
+      try { localStorage.setItem('vvs_hotels', JSON.stringify(data)); } catch {
+        // The live API response remains usable when browser storage is unavailable.
+      }
     } catch {
       setHotelsError(true);
     } finally {
@@ -265,7 +267,9 @@ const Home = () => {
       const res = await api.get('/room-types');
       const data = Array.isArray(res.data?.data) ? res.data.data : [];
       setRoomTypes(data.slice(0, featuredLimit));
-      try { localStorage.setItem('vvs_room_types', JSON.stringify(data)); } catch {}
+      try { localStorage.setItem('vvs_room_types', JSON.stringify(data)); } catch {
+        // The live API response remains usable when browser storage is unavailable.
+      }
     } catch {
       setRoomsError(true);
     } finally {
@@ -280,7 +284,9 @@ const Home = () => {
       const res = await api.get('/cabs');
       const data = Array.isArray(res.data?.data) ? res.data.data : [];
       setCabs(data.slice(0, featuredLimit));
-      try { localStorage.setItem('vvs_cabs', JSON.stringify(data)); } catch {}
+      try { localStorage.setItem('vvs_cabs', JSON.stringify(data)); } catch {
+        // The live API response remains usable when browser storage is unavailable.
+      }
     } catch {
       setCabsError(true);
     } finally {
@@ -296,7 +302,9 @@ const Home = () => {
       const data = Array.isArray(res.data?.data) ? res.data.data : [];
       const active = data.filter((t: any) => t?.status === 'active').slice(0, featuredLimit);
       setTours(active);
-      try { localStorage.setItem('vvs_tours', JSON.stringify(data)); } catch {}
+      try { localStorage.setItem('vvs_tours', JSON.stringify(data)); } catch {
+        // The live API response remains usable when browser storage is unavailable.
+      }
     } catch {
       setToursError(true);
     } finally {
@@ -314,7 +322,9 @@ const Home = () => {
           setHotelsLoading(false);
         }
       }
-    } catch {}
+    } catch {
+      // Ignore stale or unavailable cache data; the fresh API request follows.
+    }
     try {
       const cachedRooms = localStorage.getItem('vvs_room_types');
       if (cachedRooms) {
@@ -324,7 +334,9 @@ const Home = () => {
           setRoomsLoading(false);
         }
       }
-    } catch {}
+    } catch {
+      // Ignore stale or unavailable cache data; the fresh API request follows.
+    }
     try {
       const cachedCabs = localStorage.getItem('vvs_cabs');
       if (cachedCabs) {
@@ -334,7 +346,9 @@ const Home = () => {
           setCabsLoading(false);
         }
       }
-    } catch {}
+    } catch {
+      // Ignore stale or unavailable cache data; the fresh API request follows.
+    }
     try {
       const cachedTours = localStorage.getItem('vvs_tours');
       if (cachedTours) {
@@ -344,7 +358,9 @@ const Home = () => {
           setToursLoading(false);
         }
       }
-    } catch {}
+    } catch {
+      // Ignore stale or unavailable cache data; the fresh API request follows.
+    }
 
     void fetchHotelsList();
     void fetchRoomsList();

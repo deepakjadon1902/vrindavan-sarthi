@@ -15,7 +15,7 @@ const RoomType = require('../models/RoomType');
 const RoomUnit = require('../models/RoomUnit');
 const PartnerNotification = require('../models/PartnerNotification');
 
-const STAGING_URI = process.env.STAGING_MONGO_URI || 'mongodb://127.0.0.1:27018/vrindavan_sarthi_staging';
+const TEST_MONGO_URI = process.env.PHASE_2_1_MONGO_URI || 'mongodb://127.0.0.1:27018/vrindavan_sarthi_test';
 
 describe('Partner Onboarding Completion System Integration Tests', () => {
   let dbConnection = null;
@@ -25,8 +25,9 @@ describe('Partner Onboarding Completion System Integration Tests', () => {
   let testRoomUnit = null;
 
   before(async () => {
-    assertIsolatedStagingEnvironment(STAGING_URI);
-    dbConnection = await mongoose.connect(STAGING_URI);
+    const guard = assertIsolatedStagingEnvironment(TEST_MONGO_URI);
+    assert.equal(guard.dbName, 'vrindavan_sarthi_test');
+    dbConnection = await mongoose.connect(TEST_MONGO_URI);
   });
 
   after(async () => {

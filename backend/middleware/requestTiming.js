@@ -11,7 +11,9 @@ const requestTiming = (options = {}) => {
       const status = res.statusCode;
       // Keep logs small but actionable.
       // eslint-disable-next-line no-console
-      console.warn(`[SLOW ${ms.toFixed(0)}ms] ${status} ${req.method} ${req.originalUrl}`);
+      // OAuth callbacks carry provider code/state in the query string. Log only
+      // the route path so credentials and transaction values are never emitted.
+      console.warn(`[SLOW ${ms.toFixed(0)}ms] ${status} ${req.method} ${req.path}`);
     });
 
     next();

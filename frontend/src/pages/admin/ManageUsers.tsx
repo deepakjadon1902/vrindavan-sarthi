@@ -52,8 +52,13 @@ const ManageUsers = () => {
     if (!token) return;
     try {
       setIsLoading(true);
-      const res = await api.get('/users', withAuth(token));
-      const data = Array.isArray(res.data?.data) ? res.data.data : [];
+      const first = await api.get('/users', { ...withAuth(token), params: { page: 1, limit: 100 } });
+      const data = Array.isArray(first.data?.data) ? [...first.data.data] : [];
+      const pages = Math.max(1, Number(first.data?.pagination?.pages || 1));
+      for (let page = 2; page <= pages; page += 1) {
+        const next = await api.get('/users', { ...withAuth(token), params: { page, limit: 100 } });
+        if (Array.isArray(next.data?.data)) data.push(...next.data.data);
+      }
       setUsers(data.map(normalizeUser));
     } catch (err: unknown) {
       toast.error(getApiErrorMessage(err, 'Failed to load users'));

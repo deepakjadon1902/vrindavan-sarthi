@@ -7,13 +7,19 @@ const User = require('../models/User');
 const Booking = require('../models/Booking');
 const PartnerNotification = require('../models/PartnerNotification');
 const AuditLog = require('../models/AuditLog');
-const { protect, authorize, authorizeAdmin } = require('../middleware/auth');
+const { protect, authorize, authorizeAdmin, authorizeAdminExplicit } = require('../middleware/auth');
 const { logAdminAction } = require('../utils/adminAuditLogger');
 const { normalizeImageFields } = require('../utils/imageFields');
 const { rejectInvalidObjectId } = require('../utils/security');
 const { calculatePartnerOnboardingStatus } = require('../utils/partnerOnboarding');
+const { serializePartnerAdminEntry } = require('../utils/userSerialization');
+const { normalizeBankDetails, bankVerificationStatus, canSettleToBank, isPartnerOwner, serializeBankDetails, serializePayoutSettlement } = require('../utils/partnerBankSecurity');
 const router = express.Router();
 const PROPERTY_TYPES = ['hotel', 'dharamshala', 'home_stay', 'guest_house'];
+const parsePageValue = (value, fallback, max) => {
+  const parsed = Number.parseInt(String(value ?? ''), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, max) : fallback;
+};
 
 const normalizeRequiredLocationFields = (body) => {
   const googleMapLink = String(body?.googleMapLink || body?.location || body?.fullAddress || '').trim();
@@ -131,20 +137,6 @@ const applyPropertyTermsUpdate = (hotel, propertyTerms, user) => {
       updatedByRole: user?.role,
     });
   }
-};
-
-const normalizeBankDetails = (body) => {
-  const account_holder_name = String(body?.account_holder_name || '').trim();
-  const bank_name = String(body?.bank_name || '').trim();
-  const account_number = String(body?.account_number || '').trim();
-  const confirm_account_number = String(body?.confirm_account_number || '').trim();
-  const ifsc_code = String(body?.ifsc_code || '').trim().toUpperCase();
-  if (!account_holder_name || !bank_name || !account_number || !confirm_account_number || !ifsc_code) {
-    return { error: 'All bank details fields are required' };
-  }
-  if (account_number !== confirm_account_number) return { error: 'Account number and confirm account number must match' };
-  if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc_code)) return { error: 'Invalid IFSC code' };
-  return { data: { account_holder_name, bank_name, account_number, ifsc_code, verified: true, updatedAt: new Date() } };
 };
 
 for (const paramName of ['id', 'partnerId']) {
@@ -515,7 +507,7 @@ router.put('/properties/:id/correction-request', protect, authorize('admin'), as
 });
 
 // Admin: Overview of all partners onboarding progression
-router.get('/admin/onboarding-overview', protect, authorize('admin'), async (req, res) => {
+router.get('/admin/onboarding-overview', protect, authorizeAdmin('manage_partners'), async (req, res) => {
   try {
     const partners = await User.find({ role: 'partner' }).sort({ createdAt: -1 }).select('_id name email phone partnerStatus businessName createdAt').lean();
     const overview = await Promise.all(
@@ -563,9 +555,11 @@ router.get('/admin/onboarding-overview', protect, authorize('admin'), async (req
 });
 
 // Admin: Detailed Partners Directory
-router.get('/admin/partners-directory', protect, authorizeAdmin('manage_partners'), async (req, res) => {
+router.get('/admin/partners-directory', protect, authorizeAdmin('manage_partners'), authorizeAdminExplicit('view_partner_kyc'), async (req, res) => {
   try {
     const { q, status = 'all', page = 1, limit = 20 } = req.query;
+    const currentPage = parsePageValue(page, 1, 1000000);
+    const pageLimit = parsePageValue(limit, 20, 100);
     const filter = { role: 'partner' };
 
     if (status && status !== 'all') {
@@ -578,37 +572,27 @@ router.get('/admin/partners-directory', protect, authorizeAdmin('manage_partners
       filter.$or = [{ name: re }, { email: re }, { phone: re }, { businessName: re }];
     }
 
-    const skip = (Math.max(1, parseInt(page, 10)) - 1) * parseInt(limit, 10);
+    const skip = (currentPage - 1) * pageLimit;
     const [partners, total] = await Promise.all([
       User.find(filter)
-        .select('-password')
+        .select('name email phone role businessName gstNumber businessType businessAddress businessPhone businessEmail businessDescription partnerStatus adminRemarks isSuspended createdAt updatedAt partnerDocuments._id partnerDocuments.name partnerDocuments.originalName partnerDocuments.type partnerDocuments.mimeType partnerDocuments.sizeBytes partnerDocuments.storage partnerDocuments.uploadedAt')
         .sort({ createdAt: -1 })
         .skip(skip)
-        .limit(parseInt(limit, 10))
+        .limit(pageLimit)
         .lean(),
       User.countDocuments(filter),
     ]);
 
     const enriched = await Promise.all(
       partners.map(async (p) => {
-        const [hotels, onboarding] = await Promise.all([
+        const [hotels] = await Promise.all([
           Hotel.find({ partnerId: p._id }).select('name propertyType status approvalStatus').lean(),
-          calculatePartnerOnboardingStatus(p).catch(() => ({ overallProgressPercent: 0, completedStepsCount: 0 })),
         ]);
 
-        const rawAcc = String(p.bankDetails?.account_number || '');
-        const maskedAccount = rawAcc.length > 4 ? `XXXX-XXXX-${rawAcc.slice(-4)}` : (rawAcc ? 'XXXX' : 'Not Provided');
-
         return {
-          ...p,
-          bankDetails: p.bankDetails ? {
-            ...p.bankDetails,
-            account_number: maskedAccount,
-          } : undefined,
+          ...serializePartnerAdminEntry(p),
           linkedPropertiesCount: hotels.length,
           properties: hotels,
-          onboardingProgress: onboarding.overallProgressPercent || 0,
-          completedStepsCount: onboarding.completedStepsCount || 0,
           kycDocumentsCount: Array.isArray(p.partnerDocuments) ? p.partnerDocuments.length : 0,
         };
       })
@@ -618,10 +602,10 @@ router.get('/admin/partners-directory', protect, authorizeAdmin('manage_partners
       success: true,
       data: enriched,
       pagination: {
-        page: parseInt(page, 10),
-        limit: parseInt(limit, 10),
+        page: currentPage,
+        limit: pageLimit,
         total,
-        pages: Math.max(1, Math.ceil(total / parseInt(limit, 10))),
+        pages: Math.ceil(total / pageLimit),
       },
     });
   } catch (err) {
@@ -630,30 +614,23 @@ router.get('/admin/partners-directory', protect, authorizeAdmin('manage_partners
 });
 
 // Admin: Partner Detail by ID
-router.get('/admin/partners/:id', protect, authorizeAdmin('manage_partners'), async (req, res) => {
+router.get('/admin/partners/:id', protect, authorizeAdmin('manage_partners'), authorizeAdminExplicit('view_partner_kyc'), async (req, res) => {
   try {
-    const partner = await User.findOne({ _id: req.params.id, role: 'partner' }).select('-password').lean();
+    const partner = await User.findOne({ _id: req.params.id, role: 'partner' })
+      .select('name email phone role businessName gstNumber businessType businessAddress businessPhone businessEmail businessDescription partnerStatus adminRemarks isSuspended createdAt updatedAt partnerDocuments._id partnerDocuments.name partnerDocuments.originalName partnerDocuments.type partnerDocuments.mimeType partnerDocuments.sizeBytes partnerDocuments.storage partnerDocuments.uploadedAt')
+      .lean();
     if (!partner) return res.status(404).json({ success: false, message: 'Partner not found' });
 
-    const [hotels, onboarding, auditTimeline] = await Promise.all([
+    const [hotels, auditTimeline] = await Promise.all([
       Hotel.find({ partnerId: partner._id }).lean(),
-      calculatePartnerOnboardingStatus(partner).catch(() => null),
-      AuditLog.find({ targetEntityId: String(partner._id) }).sort({ timestamp: -1 }).limit(10).lean(),
+      AuditLog.find({ targetEntityId: String(partner._id) }).select('action timestamp reason actorName actorRole').sort({ timestamp: -1 }).limit(10).lean(),
     ]);
-
-    const rawAcc = String(partner.bankDetails?.account_number || '');
-    const maskedAccount = rawAcc.length > 4 ? `XXXX-XXXX-${rawAcc.slice(-4)}` : (rawAcc ? 'XXXX' : 'Not Provided');
 
     res.json({
       success: true,
       data: {
-        ...partner,
-        bankDetails: partner.bankDetails ? {
-          ...partner.bankDetails,
-          account_number: maskedAccount,
-        } : undefined,
+        ...serializePartnerAdminEntry(partner),
         properties: hotels,
-        onboarding,
         auditTimeline,
       },
     });
@@ -663,30 +640,40 @@ router.get('/admin/partners/:id', protect, authorizeAdmin('manage_partners'), as
 });
 
 // Admin: Verify Partner Bank Details
-router.put('/admin/partners/:id/verify-bank', protect, authorizeAdmin('manage_partners'), async (req, res) => {
+router.put('/admin/partners/:id/verify-bank', protect, authorizeAdminExplicit('verify_partner_bank_details'), async (req, res) => {
   try {
-    const { verified, note } = req.body;
-    const partner = await User.findOne({ _id: req.params.id, role: 'partner' });
+    const { verified } = req.body;
+    if (typeof verified !== 'boolean') return res.status(400).json({ success: false, message: 'verified boolean is required' });
+    const partner = await User.findOne({ _id: req.params.id, role: 'partner' }).select('bankDetails');
     if (!partner) return res.status(404).json({ success: false, message: 'Partner not found' });
-
-    if (!partner.bankDetails) partner.bankDetails = {};
-    const before = { verified: partner.bankDetails.verified };
-    partner.bankDetails.verified = Boolean(verified);
-    partner.bankDetails.updatedAt = new Date();
-    await partner.save();
-
-    await logAdminAction({
+    const details = partner.bankDetails || {};
+    if (verified && (!details.account_holder_name || !details.bank_name || !details.account_number || !details.ifsc_code)) {
+      return res.status(409).json({ success: false, message: 'Complete bank details must be submitted before verification' });
+    }
+    const before = { verificationStatus: bankVerificationStatus(details) };
+    const nextStatus = verified ? 'verified' : 'unverified';
+    details.verified = verified;
+    details.verificationStatus = nextStatus;
+    details.verifiedAt = verified ? new Date() : null;
+    details.verifiedBy = verified ? req.user._id : null;
+    partner.bankDetails = details;
+    const auditEntry = await logAdminAction({
       actor: req.user,
       action: verified ? 'partner_bank_verified' : 'partner_bank_unverified',
       targetEntityType: 'partner',
       targetEntityId: partner._id,
       beforeState: before,
-      afterState: { verified: partner.bankDetails.verified },
-      reason: note || (verified ? 'Bank account verified by admin' : 'Bank account unverified'),
+      afterState: { verificationStatus: nextStatus },
+      reason: verified ? 'Bank account independently verified by admin' : 'Bank account marked unverified',
       req,
     });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Bank verification audit is temporarily unavailable' });
+    await partner.save();
 
-    res.json({ success: true, data: partner.bankDetails });
+    res.json({
+      success: true,
+      data: { verified, verificationStatus: nextStatus, verifiedAt: details.verifiedAt || null },
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to verify bank details' });
   }
@@ -976,6 +963,16 @@ router.get('/financial-statement', protect, authorize('partner'), async (req, re
     const partnerNetEntitlement = completedStayEntitlement + breakageEntitlement;
     const isEligible = netPayableRemittance >= MIN_PAYOUT_THRESHOLD;
 
+    const auditEntry = await logAdminAction({
+      actor: req.user,
+      action: 'partner_financial_data_accessed',
+      targetEntityType: 'partner_financial_statement',
+      targetEntityId: partnerId,
+      reason: 'Partner accessed their own financial statement',
+      req,
+    });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Financial statement access audit is temporarily unavailable' });
+
     res.json({
       success: true,
       data: {
@@ -998,8 +995,8 @@ router.get('/financial-statement', protect, authorize('partner'), async (req, re
           isPayoutCycleToday: isPayoutCycleDay(),
           nextPayoutCycle: 'Bi-weekly on Monday & Wednesday',
         },
-        bankDetails: partnerUser?.bankDetails || null,
-        payoutSettlement: partnerUser?.payoutSettlement || null,
+        bankDetails: serializeBankDetails(partnerUser?.bankDetails, { maskAccountNumber: true }),
+        payoutSettlement: serializePayoutSettlement(partnerUser?.payoutSettlement),
         ledger,
         cancellationBreakage,
       },
@@ -1010,7 +1007,7 @@ router.get('/financial-statement', protect, authorize('partner'), async (req, re
 });
 
 // Admin: Get all partner submissions
-router.get('/requests', protect, authorize('admin'), async (req, res) => {
+router.get('/requests', protect, authorizeAdminExplicit('manage_partners'), async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
     const limitRaw = Number(req.query?.limit || 0);
@@ -1035,7 +1032,7 @@ router.get('/requests', protect, authorize('admin'), async (req, res) => {
 });
 
 // Admin: Approve/Reject hotel
-router.put('/hotels/:id/status', protect, authorize('admin'), async (req, res) => {
+router.put('/hotels/:id/status', protect, authorizeAdminExplicit('manage_properties'), async (req, res) => {
   try {
     const { approvalStatus, adminRemarks } = req.body;
     const update = { approvalStatus, adminRemarks };
@@ -1053,7 +1050,7 @@ router.put('/hotels/:id/status', protect, authorize('admin'), async (req, res) =
 });
 
 // Admin: Approve/Reject cab
-router.put('/cabs/:id/status', protect, authorize('admin'), async (req, res) => {
+router.put('/cabs/:id/status', protect, authorizeAdminExplicit('manage_properties'), async (req, res) => {
   try {
     const { approvalStatus, adminRemarks } = req.body;
     const update = { approvalStatus, adminRemarks };
@@ -1067,8 +1064,18 @@ router.put('/cabs/:id/status', protect, authorize('admin'), async (req, res) => 
 // Partner: get/update bank details
 router.get('/bank-details', protect, authorize('partner'), async (req, res) => {
   try {
+    if (!isPartnerOwner(req.user, req.user._id)) return res.status(403).json({ success: false, message: 'Not authorized to view these bank details' });
     const user = await User.findById(req.user._id).select('bankDetails').lean();
-    res.json({ success: true, data: user?.bankDetails || null });
+    const auditEntry = await logAdminAction({
+      actor: req.user,
+      action: 'partner_bank_details_accessed',
+      targetEntityType: 'partner',
+      targetEntityId: req.user._id,
+      reason: 'Partner accessed their own bank details',
+      req,
+    });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Bank details access audit is temporarily unavailable' });
+    res.json({ success: true, data: serializeBankDetails(user?.bankDetails) });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
@@ -1076,27 +1083,72 @@ router.put('/bank-details', protect, authorize('partner'), async (req, res) => {
   try {
     const normalized = normalizeBankDetails(req.body);
     if (normalized.error) return res.status(400).json({ success: false, message: normalized.error });
-    const user = await User.findByIdAndUpdate(
-      req.user._id,
-      { bankDetails: normalized.data },
-      { new: true }
-    ).select('bankDetails');
-    res.json({ success: true, data: user?.bankDetails || null });
+    const user = await User.findOne({ _id: req.user._id, role: 'partner' }).select('bankDetails');
+    if (!user) return res.status(404).json({ success: false, message: 'Partner not found' });
+    const submission = normalizeBankDetails(req.body, user.bankDetails);
+    const beforeStatus = bankVerificationStatus(user.bankDetails);
+    if (submission.changed) {
+      const auditEntry = await logAdminAction({
+        actor: { ...req.user.toObject?.() || req.user, role: 'partner' },
+        action: 'partner_bank_details_updated',
+        targetEntityType: 'partner',
+        targetEntityId: user._id,
+        beforeState: { verificationStatus: beforeStatus },
+        afterState: { verificationStatus: 'pending' },
+        reason: 'Partner submitted changed bank details; independent verification required',
+        req,
+      });
+      if (!auditEntry) return res.status(503).json({ success: false, message: 'Bank details audit is temporarily unavailable' });
+      user.bankDetails = submission.data;
+      await user.save();
+    }
+    res.json({ success: true, data: serializeBankDetails(user.bankDetails) });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
 // Admin: partner payout bank detail list
-router.get('/payouts', protect, authorize('admin'), authorizeAdmin('manage_settlements'), async (req, res) => {
+router.get('/admin/bank-details', protect, authorizeAdminExplicit('view_partner_bank_details'), async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const partners = await User.find({
+      role: 'partner',
+      'bankDetails.account_number': { $exists: true, $ne: '' },
+      $or: [
+        { 'bankDetails.verificationStatus': { $in: ['pending', 'unverified'] } },
+        { 'bankDetails.verified': false },
+      ],
+    })
+      .sort({ 'bankDetails.updatedAt': -1 })
+      .select('name businessName bankDetails.account_holder_name bankDetails.bank_name bankDetails.account_number bankDetails.ifsc_code bankDetails.verified bankDetails.verificationStatus bankDetails.updatedAt')
+      .lean();
+    const auditEntry = await logAdminAction({
+      actor: req.user,
+      action: 'partner_bank_details_accessed',
+      targetEntityType: 'partner_bank_verification_directory',
+      reason: 'Authorized pending partner bank details retrieval',
+      metadata: { recordCount: partners.length },
+      req,
+    });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Bank details access audit is temporarily unavailable' });
+    res.json({ success: true, data: partners.map((partner) => ({
+      _id: String(partner._id),
+      name: partner.name,
+      businessName: partner.businessName || '',
+      bankDetails: partner.bankDetails,
+    })) });
+  } catch (err) { res.status(500).json({ success: false, message: err.message }); }
+});
+
+router.get('/payouts', protect, authorizeAdminExplicit('view_finance'), authorizeAdminExplicit('view_partner_bank_details'), async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
     const partners = await User.find({
       role: 'partner',
       partnerStatus: 'approved',
       'bankDetails.account_number': { $exists: true, $ne: '' },
-      'bankDetails.verified': true,
     })
       .sort({ updatedAt: -1 })
-      .select('name email phone businessName bankDetails payoutSettlement updatedAt')
+      .select('name email phone businessName bankDetails.account_holder_name bankDetails.bank_name bankDetails.account_number bankDetails.ifsc_code bankDetails.verified bankDetails.verificationStatus bankDetails.verifiedAt bankDetails.updatedAt payoutSettlement.isPaid payoutSettlement.paidAt payoutSettlement.note updatedAt')
       .lean();
 
     const partnerIds = partners.map((p) => p._id);
@@ -1180,7 +1232,14 @@ router.get('/payouts', protect, authorize('admin'), authorizeAdmin('manage_settl
     const data = partners.map((partner) => {
       const ledger = ledgerByPartner.get(String(partner._id)) || {};
       return {
-        ...partner,
+        _id: String(partner._id),
+        name: partner.name,
+        email: partner.email,
+        phone: partner.phone,
+        businessName: partner.businessName || '',
+        bankDetails: serializeBankDetails(partner.bankDetails),
+        payoutSettlement: serializePayoutSettlement(partner.payoutSettlement),
+        updatedAt: partner.updatedAt,
         ledger: {
           hotelRoomAmount: Math.round(Number(ledger.hotelRoomAmount || 0)),
           hotelGstCollected: Math.round(Number(ledger.hotelGstCollected || 0)),
@@ -1211,11 +1270,21 @@ router.get('/payouts', protect, authorize('admin'), authorizeAdmin('manage_settl
         },
       };
     });
+    const auditEntry = await logAdminAction({
+      actor: req.user,
+      action: 'partner_financial_data_accessed',
+      targetEntityType: 'partner_financial_directory',
+      targetEntityId: '',
+      reason: 'Authorized partner payout data retrieval',
+      metadata: { recordCount: data.length },
+      req,
+    });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Financial data access audit is temporarily unavailable' });
     res.json({ success: true, data });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.put('/payouts/:partnerId/settled', protect, authorize('admin'), authorizeAdmin('manage_settlements'), async (req, res) => {
+router.put('/payouts/:partnerId/settled', protect, authorizeAdminExplicit('manage_settlements'), async (req, res) => {
   try {
     const isPaid = Boolean(req.body?.isPaid);
     const note = String(req.body?.note || '').trim();
@@ -1235,12 +1304,17 @@ router.put('/payouts/:partnerId/settled', protect, authorize('admin'), authorize
       .select('name email phone businessName bankDetails payoutSettlement updatedAt');
     if (!partner) return res.status(404).json({ success: false, message: 'Partner not found' });
 
+    const verificationStatus = bankVerificationStatus(partner.bankDetails);
+    if (isPaid && !canSettleToBank(partner.bankDetails)) {
+      return res.status(409).json({ success: false, message: 'Partner bank details must be independently verified before settlement.' });
+    }
+
     // Idempotent settlement retry: return current record if already in requested state
     if (isPaid && partner.payoutSettlement?.isPaid) {
-      return res.json({ success: true, data: partner, message: 'Payout is already marked as settled.' });
+      return res.json({ success: true, data: { _id: partner._id, payoutSettlement: serializePayoutSettlement(partner.payoutSettlement) }, message: 'Payout is already marked as settled.' });
     }
     if (!isPaid && !partner.payoutSettlement?.isPaid) {
-      return res.json({ success: true, data: partner, message: 'Payout is already in pending state.' });
+      return res.json({ success: true, data: { _id: partner._id, payoutSettlement: serializePayoutSettlement(partner.payoutSettlement) }, message: 'Payout is already in pending state.' });
     }
 
     if (isPaid) {
@@ -1311,6 +1385,18 @@ router.put('/payouts/:partnerId/settled', protect, authorize('admin'), authorize
         });
       }
 
+      const auditEntry = await logAdminAction({
+        actor: req.user,
+        action: 'partner_settlement_updated',
+        targetEntityType: 'partner',
+        targetEntityId: partner._id,
+        beforeState: { isPaid: Boolean(partner.payoutSettlement?.isPaid) },
+        afterState: { isPaid: true, verificationStatus, amountRupees: netPayable },
+        reason: 'Partner settlement marked paid by authorized admin',
+        req,
+      });
+      if (!auditEntry) return res.status(503).json({ success: false, message: 'Settlement audit is temporarily unavailable' });
+
       // Mark individual checked-out bookings as settled
       await Booking.updateMany(
         {
@@ -1373,6 +1459,17 @@ router.put('/payouts/:partnerId/settled', protect, authorize('admin'), authorize
         console.warn('[partner.settlement.ledger_failed]', ledgerErr?.message || ledgerErr);
       }
     } else {
+      const auditEntry = await logAdminAction({
+        actor: req.user,
+        action: 'partner_settlement_updated',
+        targetEntityType: 'partner',
+        targetEntityId: partner._id,
+        beforeState: { isPaid: Boolean(partner.payoutSettlement?.isPaid) },
+        afterState: { isPaid: false },
+        reason: 'Partner settlement returned to pending by authorized admin',
+        req,
+      });
+      if (!auditEntry) return res.status(503).json({ success: false, message: 'Settlement audit is temporarily unavailable' });
       // Revert breakage cancellation bookings
       await Booking.updateMany(
         {
@@ -1419,7 +1516,7 @@ router.put('/payouts/:partnerId/settled', protect, authorize('admin'), authorize
       note,
     };
     await partner.save();
-    res.json({ success: true, data: partner });
+    res.json({ success: true, data: { _id: partner._id, payoutSettlement: serializePayoutSettlement(partner.payoutSettlement) } });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 

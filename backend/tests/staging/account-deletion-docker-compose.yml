@@ -1,0 +1,50 @@
+services:
+  mongo:
+    image: mongo:8.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--auth"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${ACCOUNT_DELETION_DOCKER_ADMIN_USERNAME:?run the PowerShell wrapper}
+      MONGO_INITDB_ROOT_PASSWORD: ${ACCOUNT_DELETION_DOCKER_ADMIN_PASSWORD:?run the PowerShell wrapper}
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - isolated
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mongosh --quiet --username "$${MONGO_INITDB_ROOT_USERNAME}" --password "$${MONGO_INITDB_ROOT_PASSWORD}" --authenticationDatabase admin --eval "db.adminCommand({ping:1}).ok"
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  runner:
+    build:
+      context: ../..
+      dockerfile: tests/staging/Dockerfile
+    environment:
+      ACCOUNT_DELETION_DOCKER_ADMIN_USERNAME: ${ACCOUNT_DELETION_DOCKER_ADMIN_USERNAME:?run the PowerShell wrapper}
+      ACCOUNT_DELETION_DOCKER_ADMIN_PASSWORD: ${ACCOUNT_DELETION_DOCKER_ADMIN_PASSWORD:?run the PowerShell wrapper}
+      ACCOUNT_DELETION_DOCKER_APP_USERNAME: ${ACCOUNT_DELETION_DOCKER_APP_USERNAME:?run the PowerShell wrapper}
+      ACCOUNT_DELETION_DOCKER_APP_PASSWORD: ${ACCOUNT_DELETION_DOCKER_APP_PASSWORD:?run the PowerShell wrapper}
+      ACCOUNT_DELETION_STAGING_MODE: "1"
+      ACCOUNT_DELETION_STAGING_SYNTHETIC_ONLY: "1"
+      ACCOUNT_DELETION_STAGING_STORAGE_MODE: isolated-temp
+      ACCOUNT_DELETION_STAGING_DOCKER: "1"
+      ACCOUNT_DELETION_STAGING_DOCKER_RUN_ID: ${ACCOUNT_DELETION_DOCKER_RUN_ID:?run the PowerShell wrapper}
+      ACCOUNT_DELETION_STAGING_MONGO_URI: ${ACCOUNT_DELETION_STAGING_MONGO_URI:?run the PowerShell wrapper}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - isolated
+    read_only: true
+    tmpfs:
+      - /tmp
+
+networks:
+  isolated:
+    internal: true
+
+volumes:
+  mongo-data:

@@ -2,7 +2,9 @@ const express = require('express');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Settings = require('../models/Settings');
-const { protect, authorize } = require('../middleware/auth');
+const { protect, authorize, authorizeAdminExplicit, hasAdminPermission } = require('../middleware/auth');
+const { logAdminAction } = require('../utils/adminAuditLogger');
+const { filterAdminFinancialResponse } = require('../utils/adminFinanceResponse');
 const { rejectInvalidObjectId } = require('../utils/security');
 const {
   ensureOrderCancellationNotification,
@@ -19,6 +21,10 @@ router.param('id', (req, res, next, value) => {
 const allowedStatuses = ['pending', 'processing', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'];
 const SHIPPING_FEE = 49;
 const clean = (value) => String(value || '').trim();
+const requirePermissionForAdmin = (permission) => (req, res, next) => {
+  if (req.user?.role !== 'admin') return next();
+  return authorizeAdminExplicit(permission)(req, res, next);
+};
 const cancellationMoney = (totalAmount) => {
   const total = Math.max(0, Math.round(Number(totalAmount || 0)));
   const cancellationDeductionPercent = 12;
@@ -167,59 +173,34 @@ router.get('/all', protect, authorize('admin'), async (req, res) => {
     const skip = Number.isFinite(skipRaw) && skipRaw > 0 ? Math.floor(skipRaw) : 0;
 
     const withImages = String(req.query?.withImages || '').toLowerCase() === 'true';
+    const canViewFinance = hasAdminPermission(req.user, 'view_finance');
+    const orderFields = [
+      'orderId', 'trackingId', 'productId', 'productName', 'quantity', 'userId', 'userName', 'userEmail', 'userPhone',
+      'shippingAddress', 'orderNotes', 'courierName', 'awbNumber', 'trackingUrl', 'trackingNotes', 'shippedAt',
+      'deliveredAt', 'statusHistory', 'orderStatus', 'invoiceSentAt', 'cancellationReason',
+      'cancelledByRole', 'cancelledAt', 'cancellationDetails', 'createdAt', 'updatedAt',
+      ...(withImages ? ['productImage'] : []),
+      ...(canViewFinance ? [
+        'productPrice', 'subtotalAmount', 'shippingFee', 'totalAmount', 'upiTransactionId', 'paymentStatus',
+        'cancellationDeductionPercent', 'cancellationDeductionAmount', 'refundableAmount',
+      ] : []),
+    ].join(' ');
 
     const orders = await Order.find()
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
-      .select(
-        withImages
-          ? undefined
-          : [
-              'orderId',
-              'trackingId',
-              'productId',
-              'productName',
-              // omit productImage by default (can be large base64)
-              'productPrice',
-              'quantity',
-              'subtotalAmount',
-              'shippingFee',
-              'totalAmount',
-              'userId',
-              'userName',
-              'userEmail',
-              'userPhone',
-              'shippingAddress',
-              'orderNotes',
-              'courierName',
-              'awbNumber',
-              'trackingUrl',
-              'trackingNotes',
-              'shippedAt',
-              'deliveredAt',
-              'statusHistory',
-              'paymentStatus',
-              'orderStatus',
-              'upiTransactionId',
-              'invoiceSentAt',
-              'cancellationReason',
-              'cancelledByRole',
-              'cancelledAt',
-              'cancellationDetails',
-              'cancellationDeductionPercent',
-              'cancellationDeductionAmount',
-              'refundableAmount',
-              'createdAt',
-              'updatedAt',
-            ]
-      )
+      .select(orderFields)
       .lean();
 
     if (!withImages) {
       for (const o of orders) {
         o.productImage = '/placeholder.svg';
       }
+    }
+    if (canViewFinance) {
+      const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_records_accessed', targetEntityType: 'order_payment_directory', reason: 'Authorized order payment fields retrieval', metadata: { recordCount: orders.length }, req });
+      if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment data access audit is temporarily unavailable' });
     }
     res.json({ success: true, data: orders });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
@@ -290,10 +271,12 @@ router.post('/', protect, async (req, res) => {
   }
 });
 
-router.put('/:id/verify', protect, authorize('admin'), async (req, res) => {
+router.put('/:id/verify', protect, authorizeAdminExplicit('approve_payments'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ success: false, message: 'Not found' });
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_manually_verified', targetEntityType: 'order', targetEntityId: order._id, beforeState: { paymentStatus: order.paymentStatus }, afterState: { paymentStatus: 'paid' }, reason: 'Manual order payment verified by admin', req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment verification audit is temporarily unavailable' });
     const previousStatus = order.orderStatus;
     order.paymentStatus = 'paid';
     order.orderStatus = 'confirmed';
@@ -309,10 +292,12 @@ router.put('/:id/verify', protect, authorize('admin'), async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.put('/:id/reject', protect, authorize('admin'), async (req, res) => {
+router.put('/:id/reject', protect, authorizeAdminExplicit('approve_payments'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ success: false, message: 'Not found' });
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_manually_rejected', targetEntityType: 'order', targetEntityId: order._id, beforeState: { paymentStatus: order.paymentStatus }, afterState: { paymentStatus: 'failed' }, reason: 'Manual order payment rejected by admin', req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment rejection audit is temporarily unavailable' });
     order.paymentStatus = 'failed';
     order.orderStatus = 'cancelled';
     order.cancellationReason = clean(req.body?.reason || req.body?.note) || 'Payment rejected and order cancelled';
@@ -332,7 +317,7 @@ router.put('/:id/reject', protect, authorize('admin'), async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.put('/:id/cancel', protect, async (req, res) => {
+router.put('/:id/cancel', protect, requirePermissionForAdmin('approve_refunds'), filterAdminFinanceResponse, async (req, res) => {
   try {
     const reason = clean(req.body?.reason || req.body?.cancellationReason);
     const cancellationDetails = clean(req.body?.details || req.body?.cancellationDetails);
@@ -345,12 +330,26 @@ router.put('/:id/cancel', protect, async (req, res) => {
     if (req.user.role !== 'admin' && (order.orderStatus === 'shipped' || order.orderStatus === 'delivered')) {
       return res.status(400).json({ success: false, message: 'Shipped or delivered orders cannot be cancelled online. Please contact support.' });
     }
+    const previousState = { orderStatus: order.orderStatus, paymentStatus: order.paymentStatus };
     order.orderStatus = 'cancelled';
     order.cancellationReason = reason;
     order.cancelledByRole = req.user.role === 'admin' ? 'admin' : 'user';
     order.cancelledAt = new Date();
     order.cancellationDetails = cancellationDetails;
     Object.assign(order, cancellationMoney(order.totalAmount));
+    if (req.user.role === 'admin') {
+      const auditEntry = await logAdminAction({
+        actor: req.user,
+        action: 'refund_approved',
+        targetEntityType: 'order',
+        targetEntityId: order._id,
+        beforeState: previousState,
+        afterState: { orderStatus: 'cancelled', refundableAmount: order.refundableAmount },
+        reason: `Admin cancelled order: ${reason}`,
+        req,
+      });
+      if (!auditEntry) return res.status(503).json({ success: false, message: 'Order cancellation audit is temporarily unavailable' });
+    }
     order.statusHistory.push({
       status: 'cancelled',
       note: reason,
@@ -363,7 +362,7 @@ router.put('/:id/cancel', protect, async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.put('/:id/status', protect, authorize('admin'), async (req, res) => {
+router.put('/:id/status', protect, authorizeAdminExplicit('manage_bookings'), filterAdminFinanceResponse, async (req, res) => {
   try {
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ success: false, message: 'Not found' });
@@ -373,7 +372,7 @@ router.put('/:id/status', protect, authorize('admin'), async (req, res) => {
   } catch (err) { res.status(err.statusCode || 500).json({ success: false, message: err.message }); }
 });
 
-router.put('/:id/tracking', protect, authorize('admin'), async (req, res) => {
+router.put('/:id/tracking', protect, authorizeAdminExplicit('manage_bookings'), filterAdminFinanceResponse, async (req, res) => {
   try {
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ success: false, message: 'Not found' });

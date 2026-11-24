@@ -7,9 +7,13 @@ import { useAuthStore } from '@/store/authStore';
 import BookingFormDetails from '@/components/BookingFormDetails';
 import RecordPagination, { useRecordPagination } from '@/components/shared/RecordPagination';
 import { formatBookingStatus, formatBookingStatusFilter } from '@/lib/bookingStatus';
+import { hasAdminPermission } from '@/lib/adminPermissions';
 
 const ManageBookings = () => {
   const token = useAuthStore((s) => s.token);
+  const adminRole = useAuthStore((s) => s.user?.adminRole);
+  const canApprovePayments = hasAdminPermission(adminRole, 'approve_payments');
+  const canApproveRefunds = hasAdminPermission(adminRole, 'approve_refunds');
   const {
     adminBookings,
     fetchAllBookings,
@@ -222,7 +226,7 @@ const ManageBookings = () => {
           </>
         ) : b.bookingStatus === 'pending_property_confirmation' ? (
           <span className="self-center font-body text-[11px] text-muted-foreground">Waiting partner decision</span>
-        ) : canAdminOperate && b.paymentMethod === 'online' ? (
+        ) : canAdminOperate && canApprovePayments && b.paymentMethod === 'online' ? (
           canAdminVerify(b) ? (
             <>
               <button
@@ -254,7 +258,7 @@ const ManageBookings = () => {
             >
               Mark Check-in
             </button>
-            {String(b.propertyType || '').toLowerCase() === 'dharamshala' && (
+            {canApproveRefunds && String(b.propertyType || '').toLowerCase() === 'dharamshala' && (
               <button
                 onClick={() => void handleNoShow(b.id)}
                 className={`${buttonBase} bg-destructive/10 text-destructive hover:bg-destructive/15`}
@@ -282,7 +286,7 @@ const ManageBookings = () => {
             )}
           </>
         )}
-        {canAdminOperate && !['cancelled', 'expired', 'payment_failed', 'checked_out', 'settled'].includes(b.bookingStatus) && (
+        {canAdminOperate && canApproveRefunds && !['cancelled', 'expired', 'payment_failed', 'checked_out', 'settled'].includes(b.bookingStatus) && (
           <button
             onClick={() => {
               setCancelBookingId(b.id);

@@ -9,10 +9,12 @@ const Cab = require('../models/Cab');
 const CabFare = require('../models/CabFare');
 const Tour = require('../models/Tour');
 const User = require('../models/User');
-const { protect, optionalProtect, authorize, authorizeAdmin } = require('../middleware/auth');
+const { protect, optionalProtect, authorize, authorizeAdmin, authorizeAdminExplicit, hasAdminPermission } = require('../middleware/auth');
 const { logAdminAction } = require('../utils/adminAuditLogger');
+const { filterAdminFinancialResponse } = require('../utils/adminFinanceResponse');
 const { qrVerificationRateLimiter } = require('../middleware/rateLimit');
 const { recordBookingAudit } = require('../utils/bookingAudit');
+const { canSettleToBank } = require('../utils/partnerBankSecurity');
 
 const { parseDateOnlyToUTC, isValidDate, enumerateDatesUTC } = require('../utils/date');
 const { generateBookingInvoicePdf } = require('../utils/customerMessages');
@@ -239,6 +241,36 @@ const bookingDetailFields = [
   'acceptedPropertyTerms cancellationPolicySnapshot dharamshalaFeeSnapshot cancellationResponsibility cancellationExplanation cancellationFaultOverrideReason refundProviderReference',
   'isWaitlisted waitlistAssignedAt cancellationRequested cancellationReason cancellationRequestedAt cancellationReviewedByAdmin cancelledByRole cancelledByName cancelledAt cancellationDetails cancellationDeductionPercent cancellationDeductionAmount refundableAmount refundId refundAmount refundStatus refundRequestedAt refundProcessedAt refundFailureReason refundReconciliationState createdAt',
 ].join(' ');
+
+const FINANCIAL_BOOKING_FIELDS = [
+  'dharamshalaAmount', 'vrindavanSarthiServiceFee', 'amountPaidOnline', 'amountPayableAtProperty', 'amountPaidToProperty',
+  'balanceCollections', 'cabFareTotal', 'baseAmount', 'taxPercent', 'taxAmount', 'checkoutSubtotal', 'convenienceFeePercent',
+  'convenienceFeeAmount', 'totalAmount', 'advanceAmount', 'balanceAmount', 'advancePercent', 'base_amount',
+  'hotel_gst_amount', 'convenience_fee', 'customer_total', 'advance_paid', 'balance_at_property', 'commission_rate',
+  'commission_amount', 'payment_gateway_fee', 'gross_for_hotel', 'hotel_net_payout', 'platformCommissionPercent',
+  'platformCommissionAmount', 'grossForHotel', 'paymentGatewayFeeAmount', 'partnerNetPayout', 'upiTransactionId',
+  'razorpayOrderId', 'razorpayPaymentId', 'refundProviderReference', 'cancellationDeductionPercent',
+  'cancellationDeductionAmount', 'refundableAmount', 'refundId', 'refundAmount', 'refundProcessedAt',
+  'paymentMethod', 'paymentStatus', 'paymentProvider', 'razorpayStatus', 'paidAt', 'verificationStage',
+  'partnerPaymentVerified', 'adminPaymentVerified', 'refundStatus', 'refundRequestedAt', 'refundFailureReason',
+  'refundReconciliationState', 'payout_status',
+];
+
+const omitFinanceFields = (record) => {
+  for (const field of FINANCIAL_BOOKING_FIELDS) delete record[field];
+  return record;
+};
+
+const requirePermissionForAdmin = (permission) => (req, res, next) => {
+  if (req.user?.role !== 'admin') return next();
+  return authorizeAdminExplicit(permission)(req, res, next);
+};
+
+const requireBookingStatusPermission = (req, res, next) => {
+  const requestedStatus = normalize(req.body?.bookingStatus || req.body?.status);
+  const permission = requestedStatus === 'settled' ? 'manage_settlements' : 'manage_bookings';
+  return authorizeAdminExplicit(permission)(req, res, next);
+};
 
 router.param('id', (req, res, next, id) => {
   // Routes GET /:id and GET /:id/invoice intentionally resolve both MongoDB _id and alphanumeric bookingId
@@ -996,7 +1028,12 @@ router.get('/all', protect, authorize('admin'), async (req, res) => {
     } else {
       for (const b of bookings) b.itemImage = stripLargeInlineImage(b.itemImage) || '/placeholder.svg';
     }
-    res.json({ success: true, data: bookings });
+    const data = hasAdminPermission(req.user, 'view_finance') ? bookings : bookings.map(omitFinanceFields);
+    if (hasAdminPermission(req.user, 'view_finance')) {
+      const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_records_accessed', targetEntityType: 'booking_payment_directory', reason: 'Authorized booking payment fields retrieval', metadata: { recordCount: bookings.length }, req });
+      if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment data access audit is temporarily unavailable' });
+    }
+    res.json({ success: true, data });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
@@ -1012,7 +1049,7 @@ const findDharamshalaBookingForDecision = async (req) => {
   return null;
 };
 
-router.put('/:id/dharamshala/accept', protect, authorize('admin', 'partner'), async (req, res) => {
+router.put('/:id/dharamshala/accept', protect, authorize('admin', 'partner'), authorizeAdminExplicit('manage_bookings'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const booking = await findDharamshalaBookingForDecision(req);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking request not found' });
@@ -1041,7 +1078,7 @@ router.put('/:id/dharamshala/accept', protect, authorize('admin', 'partner'), as
   }
 });
 
-router.put('/:id/dharamshala/reject', protect, authorize('admin', 'partner'), async (req, res) => {
+router.put('/:id/dharamshala/reject', protect, authorize('admin', 'partner'), authorizeAdminExplicit('manage_bookings'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const booking = await findDharamshalaBookingForDecision(req);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking request not found' });
@@ -1054,7 +1091,7 @@ router.put('/:id/dharamshala/reject', protect, authorize('admin', 'partner'), as
 });
 
 // Admin/system-safe maintenance hook: expire stale pending payment holds in bounded batches.
-router.post('/maintenance/expire-pending', protect, authorize('admin'), async (req, res) => {
+router.post('/maintenance/expire-pending', protect, authorizeAdminExplicit('manage_bookings'), async (req, res) => {
   try {
     const limitRaw = Number(req.body?.limit || req.query?.limit || 100);
     const result = await expirePendingBookings({ limit: limitRaw });
@@ -1126,7 +1163,7 @@ router.post('/:id/modify/payment', protect, async (req, res) => {
   }
 });
 
-router.post('/:id/refund', protect, authorize('admin'), async (req, res) => {
+router.post('/:id/refund', protect, authorizeAdminExplicit('initiate_refunds'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const booking = await Booking.findById(req.params.id);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -1135,6 +1172,8 @@ router.post('/:id/refund', protect, authorize('admin'), async (req, res) => {
     }
     const refundableAmount = Math.max(0, Math.round(Number(booking.refundableAmount || 0)));
     if (!refundableAmount) return res.status(409).json({ success: false, message: 'No refundable amount is available' });
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'refund_initiated', targetEntityType: 'booking', targetEntityId: booking._id, beforeState: { refundStatus: booking.refundStatus }, afterState: { action: 'initiate', amount: refundableAmount }, reason: 'Admin initiated booking refund', req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Refund audit is temporarily unavailable' });
     await executeBookingRefund({
       booking,
       amount: refundableAmount,
@@ -1153,7 +1192,7 @@ router.post('/:id/refund', protect, authorize('admin'), async (req, res) => {
 
 
 // Authenticated role-based QR booking lookup for partners and admins
-router.get('/qr-lookup/:ref', protect, authorize('admin', 'partner'), async (req, res) => {
+router.get('/qr-lookup/:ref', protect, authorize('admin', 'partner'), requirePermissionForAdmin('view_finance'), async (req, res) => {
   try {
     const rawRef = String(req.params.ref || '').trim();
     if (!rawRef) {
@@ -1223,12 +1262,13 @@ router.get('/qr-lookup/:ref', protect, authorize('admin', 'partner'), async (req
     const isEligibleForCheckIn = ['confirmed'].includes(bookingStatus);
     const isEligibleForPaymentCollection = remainingPropertyBalance > 0 && ['confirmed', 'checked_in'].includes(bookingStatus);
 
-    void recordBookingAudit({
+    const auditEntry = await recordBookingAudit({
       action: 'qr_scan_lookup',
       booking,
       req,
       metadata: { rawRef, parsedRef },
     });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Booking access audit is temporarily unavailable' });
 
     return res.json({
       success: true,
@@ -1357,7 +1397,7 @@ router.get('/verify/:bookingId', qrVerificationRateLimiter, async (req, res) => 
 });
 
 // Get single booking (owner/admin/partner/authorized guest)
-router.get('/:id', optionalProtect, async (req, res) => {
+router.get('/:id', optionalProtect, filterAdminFinancialResponse, async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
     await repairPaidAwaitingCustomerPaymentBookings();
@@ -1407,6 +1447,11 @@ router.get('/:id', optionalProtect, async (req, res) => {
         booking.googleMapLink = hotel.googleMapLink || '';
         booking.nearestTemple = hotel.nearestTemple || '';
       }
+    }
+
+    if (isAdmin && hasAdminPermission(req.user, 'view_finance')) {
+      const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_records_accessed', targetEntityType: 'booking', targetEntityId: booking._id, reason: 'Authorized booking payment detail retrieval', req });
+      if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment data access audit is temporarily unavailable' });
     }
 
     res.json({
@@ -1516,6 +1561,11 @@ router.get('/:id/invoice', optionalProtect, async (req, res) => {
       });
     }
 
+    if (isAdmin) {
+      const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_records_accessed', targetEntityType: 'booking_invoice', targetEntityId: booking._id, reason: 'Authorized booking invoice retrieval', req });
+      if (!auditEntry) return res.status(503).json({ success: false, message: 'Invoice access audit is temporarily unavailable' });
+    }
+
     const { buffer, filename } = generateBookingInvoicePdf(booking, { hotel, roomType, roomUnit });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -1610,7 +1660,7 @@ const cancelBookingNow = async (booking, reason, reviewedByAdmin = false, meta =
 };
 
 // Cancel booking
-router.put('/:id/cancel', protect, async (req, res) => {
+router.put('/:id/cancel', protect, requirePermissionForAdmin('approve_refunds'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const query = req.user.role === 'admin'
       ? { _id: req.params.id }
@@ -1655,12 +1705,23 @@ router.put('/:id/cancel', protect, async (req, res) => {
 });
 
 // Admin: approve/deny cancellation request
-router.put('/:id/cancel-review', protect, authorize('admin'), async (req, res) => {
+router.put('/:id/cancel-review', protect, authorizeAdminExplicit('approve_refunds'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const booking = await Booking.findById(req.params.id);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
 
     const approve = Boolean(req.body?.approve);
+    const auditEntry = await logAdminAction({
+      actor: req.user,
+      action: 'cancellation_reviewed',
+      targetEntityType: 'booking',
+      targetEntityId: booking._id,
+      beforeState: { bookingStatus: booking.bookingStatus, refundStatus: booking.refundStatus },
+      afterState: { approved: approve },
+      reason: 'Authorized admin reviewed booking cancellation',
+      req,
+    });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Cancellation review audit is temporarily unavailable' });
     booking.cancellationReviewedByAdmin = true;
     booking.cancellationReviewedAt = new Date();
 
@@ -1678,7 +1739,7 @@ router.put('/:id/cancel-review', protect, authorize('admin'), async (req, res) =
 });
 
 // Admin: assign cab/driver to a cab booking + confirm
-router.put('/:id/assign-cab', protect, authorize('admin'), async (req, res) => {
+router.put('/:id/assign-cab', protect, authorizeAdminExplicit('manage_bookings'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const booking = await Booking.findById(req.params.id);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -1769,7 +1830,7 @@ router.put('/:id/payment', protect, async (req, res) => {
 });
 
 // Verify payment (admin)
-router.put('/:id/verify', protect, authorize('admin'), async (req, res) => {
+router.put('/:id/verify', protect, authorizeAdminExplicit('approve_payments'), async (req, res) => {
   try {
     const bookingExisting = await Booking.findById(req.params.id);
     if (!bookingExisting) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -1783,6 +1844,9 @@ router.put('/:id/verify', protect, authorize('admin'), async (req, res) => {
     if (bookingExisting.paymentMethod === 'online' && bookingExisting.partnerId && !bookingExisting.partnerPaymentVerified) {
       return res.status(400).json({ success: false, message: 'Partner verification required before admin verification' });
     }
+
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_manually_verified', targetEntityType: 'booking', targetEntityId: bookingExisting._id, beforeState: { paymentStatus: bookingExisting.paymentStatus }, afterState: { paymentStatus: 'paid' }, reason: 'Manual UPI payment verified by admin', req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment verification audit is temporarily unavailable' });
 
     const booking = await markBookingPaymentPaid(bookingExisting, {
       paymentProvider: 'manual_upi',
@@ -1801,7 +1865,7 @@ router.put('/:id/verify', protect, authorize('admin'), async (req, res) => {
 });
 
 // Reject payment (admin)
-router.put('/:id/reject', protect, authorize('admin'), async (req, res) => {
+router.put('/:id/reject', protect, authorizeAdminExplicit('approve_payments'), async (req, res) => {
   try {
     const existing = await Booking.findById(req.params.id);
     if (!existing) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -1811,6 +1875,8 @@ router.put('/:id/reject', protect, authorize('admin'), async (req, res) => {
     if (existing.paymentProvider === 'razorpay') {
       return res.status(400).json({ success: false, message: 'Razorpay payments are updated automatically by server/webhook.' });
     }
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_manually_rejected', targetEntityType: 'booking', targetEntityId: existing._id, beforeState: { paymentStatus: existing.paymentStatus }, afterState: { paymentStatus: 'rejected' }, reason: 'Manual UPI payment rejected by admin', req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment rejection audit is temporarily unavailable' });
     const booking = await markBookingPaymentFailed(existing, {
       paymentProvider: 'manual_upi',
       status: 'rejected',
@@ -1825,7 +1891,7 @@ router.put('/:id/reject', protect, authorize('admin'), async (req, res) => {
 });
 
 // Admin: update operational stay status for hotel settlement flow
-router.put('/:id/status', protect, authorize('admin'), async (req, res) => {
+router.put('/:id/status', protect, requireBookingStatusPermission, filterAdminFinancialResponse, async (req, res) => {
   try {
     const booking = await Booking.findById(req.params.id);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -1833,13 +1899,33 @@ router.put('/:id/status', protect, authorize('admin'), async (req, res) => {
       return res.status(403).json({ success: false, message: 'Partner listing bookings can be managed by the partner only' });
     }
     const nextStatus = normalize(req.body?.bookingStatus || req.body?.status);
-    const allowed = ['checked_in', 'checked_out', 'completed', 'settled', 'no_show'];
+    const allowed = ['checked_in', 'checked_out', 'completed', 'settled'];
     if (!allowed.includes(nextStatus)) return res.status(400).json({ success: false, message: 'Invalid booking status' });
+    if (nextStatus === 'settled' && booking.partnerId) {
+      const partner = await User.findOne({ _id: booking.partnerId, role: 'partner' }).select('bankDetails').lean();
+      if (!partner || !canSettleToBank(partner.bankDetails)) {
+        return res.status(409).json({ success: false, message: 'Partner bank details must be independently verified before settlement.' });
+      }
+    }
     if (nextStatus === 'settled' && !['checked_out', 'completed'].includes(booking.bookingStatus)) {
       return res.status(409).json({ success: false, message: 'INVALID_BOOKING_STATE' });
     }
     if (nextStatus !== 'settled' && booking.paymentStatus !== 'paid' && booking.paymentStatus !== 'not_required') {
       return res.status(409).json({ success: false, message: 'Payment must be verified before stay status changes' });
+    }
+
+    if (nextStatus === 'settled') {
+      const auditEntry = await logAdminAction({
+        actor: req.user,
+        action: 'partner_settlement_updated',
+        targetEntityType: 'booking',
+        targetEntityId: booking._id,
+        beforeState: { bookingStatus: booking.bookingStatus, payout_status: booking.payout_status },
+        afterState: { bookingStatus: 'settled', payout_status: 'settled' },
+        reason: 'Authorized single-booking settlement status update',
+        req,
+      });
+      if (!auditEntry) return res.status(503).json({ success: false, message: 'Settlement audit is temporarily unavailable' });
     }
 
     if (nextStatus !== 'settled') {
@@ -1869,7 +1955,7 @@ router.put('/:id/status', protect, authorize('admin'), async (req, res) => {
 
 // Mark booking as no-show (partner or admin)
 // Enforces check-in grace period and handles 100% online prepaid entitlement vs property failure
-router.put('/:id/no-show', protect, authorize('admin', 'partner'), async (req, res) => {
+router.put('/:id/no-show', protect, authorize('admin', 'partner'), requirePermissionForAdmin('approve_refunds'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const query = req.user.role === 'admin'
       ? { _id: req.params.id }
@@ -1885,6 +1971,20 @@ router.put('/:id/no-show', protect, authorize('admin', 'partner'), async (req, r
     }
     if (booking.bookingStatus !== 'confirmed') {
       return res.status(409).json({ success: false, message: 'INVALID_BOOKING_STATE' });
+    }
+
+    if (req.user.role === 'admin') {
+      const auditEntry = await logAdminAction({
+        actor: req.user,
+        action: 'booking_no_show_updated',
+        targetEntityType: 'booking',
+        targetEntityId: booking._id,
+        beforeState: { bookingStatus: booking.bookingStatus, payout_status: booking.payout_status },
+        afterState: { bookingStatus: 'no_show' },
+        reason: 'Authorized admin marked booking as no-show or property failure',
+        req,
+      });
+      if (!auditEntry) return res.status(503).json({ success: false, message: 'No-show audit is temporarily unavailable' });
     }
 
     // Property or platform failure check: Never mark customer no-show if property was unavailable/failed
@@ -1997,7 +2097,7 @@ router.post('/:id/no-show-dispute', protect, async (req, res) => {
 });
 
 // Admin review of no-show dispute
-router.put('/:id/no-show-review', protect, authorize('admin'), async (req, res) => {
+router.put('/:id/no-show-review', protect, authorizeAdminExplicit('approve_refunds'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const booking = await Booking.findById(req.params.id);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -2008,6 +2108,18 @@ router.put('/:id/no-show-review', protect, authorize('admin'), async (req, res) 
     if (!['upheld', 'overturned_customer_refund'].includes(resolution)) {
       return res.status(400).json({ success: false, message: "Resolution must be 'upheld' or 'overturned_customer_refund'" });
     }
+
+    const auditEntry = await logAdminAction({
+      actor: req.user,
+      action: 'no_show_dispute_reviewed',
+      targetEntityType: 'booking',
+      targetEntityId: booking._id,
+      beforeState: { bookingStatus: booking.bookingStatus, refundStatus: booking.refundStatus },
+      afterState: { resolution },
+      reason: 'Authorized admin reviewed no-show dispute',
+      req,
+    });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'No-show review audit is temporarily unavailable' });
 
     booking.noShowDisputeReviewedByAdmin = true;
     booking.noShowDisputeReviewedAt = new Date();
@@ -2043,7 +2155,7 @@ router.put('/:id/no-show-review', protect, authorize('admin'), async (req, res) 
 
 
 // Unified check-in action for authorized admin and partner
-router.put('/:id/check-in', protect, authorize('admin', 'partner'), async (req, res) => {
+router.put('/:id/check-in', protect, authorize('admin', 'partner'), requirePermissionForAdmin('manage_bookings'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const query = req.user.role === 'admin'
       ? { _id: req.params.id }
@@ -2210,11 +2322,11 @@ const handleBookingCheckout = async (req, res) => {
   }
 };
 
-router.put('/:id/checkout', protect, authorize('admin', 'partner'), handleBookingCheckout);
-router.put('/:id/check-out', protect, authorize('admin', 'partner'), handleBookingCheckout);
+router.put('/:id/checkout', protect, authorize('admin', 'partner'), requirePermissionForAdmin('manage_bookings'), filterAdminFinancialResponse, handleBookingCheckout);
+router.put('/:id/check-out', protect, authorize('admin', 'partner'), requirePermissionForAdmin('manage_bookings'), filterAdminFinancialResponse, handleBookingCheckout);
 
 // Balance collection endpoint with duplicate prevention and excess-collection safeguard
-router.put('/:id/collect-balance', protect, authorize('admin', 'partner'), async (req, res) => {
+router.put('/:id/collect-balance', protect, authorize('admin', 'partner'), requirePermissionForAdmin('approve_payments'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const query = req.user.role === 'admin'
       ? { _id: req.params.id }
@@ -2333,7 +2445,7 @@ router.put('/:id/collect-balance', protect, authorize('admin', 'partner'), async
   }
 });
 
-router.put('/:id/dharamshala/complete', protect, authorize('admin', 'partner'), async (req, res) => {
+router.put('/:id/dharamshala/complete', protect, authorize('admin', 'partner'), requirePermissionForAdmin('manage_bookings'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const query = req.user.role === 'admin'
       ? { _id: req.params.id, propertyType: 'dharamshala' }
@@ -2462,7 +2574,7 @@ router.put('/:id/partner-reject', protect, authorize('partner'), async (req, res
 });
 
 // Admin: Cancellations & Refunds Directory
-router.get('/admin/cancellations', protect, authorizeAdmin('manage_refunds'), async (req, res) => {
+router.get('/admin/cancellations', protect, authorizeAdminExplicit('view_refunds'), async (req, res) => {
   try {
     const { status, q, page = 1, limit = 20 } = req.query;
     const filter = { bookingStatus: 'cancelled' };
@@ -2493,6 +2605,9 @@ router.get('/admin/cancellations', protect, authorizeAdmin('manage_refunds'), as
       Booking.countDocuments(filter),
     ]);
 
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'refund_records_accessed', targetEntityType: 'cancellation_refund_directory', reason: 'Authorized cancellation and refund records retrieval', metadata: { recordCount: bookings.length }, req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Refund data access audit is temporarily unavailable' });
+
     res.json({
       success: true,
       data: bookings,
@@ -2509,7 +2624,7 @@ router.get('/admin/cancellations', protect, authorizeAdmin('manage_refunds'), as
 });
 
 // Admin: Simulate Refund in Staging
-router.post('/admin/cancellations/:id/simulate-refund', protect, authorizeAdmin('manage_refunds'), async (req, res) => {
+router.post('/admin/cancellations/:id/simulate-refund', protect, authorizeAdminExplicit('approve_refunds'), async (req, res) => {
   try {
     const booking = await Booking.findById(req.params.id);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -2525,6 +2640,9 @@ router.post('/admin/cancellations/:id/simulate-refund', protect, authorizeAdmin(
       refundProviderReference: booking.refundProviderReference,
     };
 
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'refund_simulated_in_staging', targetEntityType: 'refund', targetEntityId: booking._id, bookingId: booking.bookingId, beforeState, afterState: { refundStatus: 'processed', refundableAmount: refundAmount }, reason: 'Staging refund simulation approved by authorized admin', req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Refund audit is temporarily unavailable' });
+
     booking.refundStatus = 'processed';
     booking.refundId = refundRef;
     booking.refundProviderReference = refundRef;
@@ -2533,23 +2651,6 @@ router.post('/admin/cancellations/:id/simulate-refund', protect, authorizeAdmin(
     booking.refundableAmount = refundAmount;
     await booking.save();
 
-    await logAdminAction({
-      actor: req.user,
-      action: 'refund_simulated_in_staging',
-      targetEntityType: 'refund',
-      targetEntityId: booking._id,
-      bookingId: booking.bookingId,
-      beforeState,
-      afterState: {
-        refundStatus: booking.refundStatus,
-        refundableAmount: booking.refundableAmount,
-        refundProviderReference: booking.refundProviderReference,
-        refundProcessedAt: booking.refundProcessedAt,
-      },
-      reason: req.body?.reason || 'Simulated staging refund approval',
-      req,
-    });
-
     res.json({ success: true, message: 'Refund simulated successfully in staging.', data: booking });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -2557,7 +2658,7 @@ router.post('/admin/cancellations/:id/simulate-refund', protect, authorizeAdmin(
 });
 
 // Preview Cancellation Refund (Customer or Admin)
-router.post('/:id/cancellation-preview', protect, async (req, res) => {
+router.post('/:id/cancellation-preview', protect, requirePermissionForAdmin('view_refunds'), async (req, res) => {
   try {
     const booking = await Booking.findById(req.params.id);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -2584,7 +2685,7 @@ router.post('/:id/cancellation-preview', protect, async (req, res) => {
 });
 
 // Admin: Override Cancellation Fault Responsibility (Reclassify with mandatory reason)
-router.put('/admin/cancellations/:id/override-fault', protect, authorizeAdmin('manage_refunds'), async (req, res) => {
+router.put('/admin/cancellations/:id/override-fault', protect, authorizeAdminExplicit('approve_refunds'), async (req, res) => {
   try {
     const booking = await Booking.findById(req.params.id);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -2625,6 +2726,24 @@ router.put('/admin/cancellations/:id/override-fault', protect, authorizeAdmin('m
       requestedByRole: 'admin',
     });
 
+    const auditEntry = await logAdminAction({
+      actor: req.user,
+      action: 'cancellation_fault_overridden',
+      targetEntityType: 'booking',
+      targetEntityId: booking._id,
+      bookingId: booking.bookingId,
+      beforeState,
+      afterState: {
+        cancellationResponsibility: responsibility,
+        refundableAmount: recalculated.refundableAmount,
+        cancellationDeductionAmount: recalculated.cancellationDeductionAmount,
+        cancellationDeductionPercent: recalculated.cancellationDeductionPercent,
+      },
+      reason: trimmedReason,
+      req,
+    });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Cancellation change audit is temporarily unavailable' });
+
     booking.cancellationResponsibility = responsibility;
     booking.cancellationExplanation = recalculated.explanation;
     booking.refundableAmount = recalculated.refundableAmount;
@@ -2651,23 +2770,6 @@ router.put('/admin/cancellations/:id/override-fault', protect, authorizeAdmin('m
     }
 
     await booking.save();
-
-    await logAdminAction({
-      actor: req.user,
-      action: 'cancellation_fault_overridden',
-      targetEntityType: 'booking',
-      targetEntityId: booking._id,
-      bookingId: booking.bookingId,
-      beforeState,
-      afterState: {
-        cancellationResponsibility: booking.cancellationResponsibility,
-        refundableAmount: booking.refundableAmount,
-        cancellationDeductionAmount: booking.cancellationDeductionAmount,
-        cancellationDeductionPercent: booking.cancellationDeductionPercent,
-      },
-      reason: trimmedReason,
-      req,
-    });
 
     res.json({
       success: true,

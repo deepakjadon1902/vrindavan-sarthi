@@ -15,58 +15,108 @@ const RoomUnitBookingDay = require('../models/RoomUnitBookingDay');
 const User = require('../models/User');
 const PaymentReconciliation = require('../models/PaymentReconciliation');
 const { processPaymentReconciliationJob } = require('../utils/paymentReconciliation');
+const { TEST_DB_NAME, validateTestMongoTarget } = require('./helpers/testMongoTarget');
+const { createTestRunOwnership } = require('./helpers/testRunOwnership');
 
-const TEST_DB_NAME = 'vrindavan_sarthi_test';
 const TEST_MONGO_URI = process.env.PHASE_2_1_MONGO_URI;
 const TEST_CONNECT_TIMEOUT_MS = 10_000;
 const TEST_SERVER_SELECTION_TIMEOUT_MS = 15_000;
+const TEST_CONNECT_OPTIONS = Object.freeze({
+  serverSelectionTimeoutMS: TEST_SERVER_SELECTION_TIMEOUT_MS,
+  connectTimeoutMS: TEST_CONNECT_TIMEOUT_MS,
+});
 const TEST_RUN = `phase44-pay-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const trackedIds = new Map();
+const ownership = createTestRunOwnership({
+  runId: TEST_RUN,
+  trackedIds,
+  mongoose,
+});
+const { createOwned, trackRelated, idsFor, ownsId, releaseOwned, clearOwnership } = ownership;
 let setupError = null;
 
-const getConfiguredTestDbName = () => {
-  if (!TEST_MONGO_URI) throw new Error('PHASE_2_1_MONGO_URI is required for Phase 4.4 Atlas integration tests');
-  return new URL(TEST_MONGO_URI).pathname.replace('/', '');
+const validateTestTarget = ({ requireConnected = false } = {}) => {
+  validateTestMongoTarget({
+    uri: TEST_MONGO_URI,
+    nodeEnv: process.env.NODE_ENV,
+    nodeTlsRejectUnauthorized: process.env.NODE_TLS_REJECT_UNAUTHORIZED,
+    nodeOptions: process.env.NODE_OPTIONS,
+    connectOptions: TEST_CONNECT_OPTIONS,
+    requireConnected,
+    connectedDbName: mongoose.connection.db?.databaseName,
+  });
 };
 
-const mustUseSafeTestDatabase = () => {
-  if (process.env.NODE_ENV === 'production') throw new Error('Refusing Phase 4.4 tests with NODE_ENV=production');
-  const dbName = mongoose.connection.db?.databaseName || getConfiguredTestDbName();
-  if (dbName !== TEST_DB_NAME) throw new Error(`Refusing cleanup against non-test database: ${dbName}`);
+const mustUseSafeTestDatabase = () => validateTestTarget({ requireConnected: true });
+const collectExactIds = async (Model, filter, evidence) => {
+  if (!filter) return [];
+  const projection = ['_id', ...(evidence?.references || []).map(({ field }) => field), ...(evidence?.runKeyFields || [])];
+  const documents = await Model.find(filter).select(projection.join(' ')).lean();
+  trackRelated(Model, documents, evidence);
+  return documents.map((document) => document._id);
 };
-
+const deleteExactIds = async (Model, ids) => {
+  const requestedIds = [...new Map(ids.map((id) => [String(id), id])).values()];
+  const unownedIds = requestedIds.filter((id) => !ownsId(Model, id));
+  if (unownedIds.length) throw new Error('Refusing test cleanup for ids not owned by this test run');
+  const uniqueIds = requestedIds;
+  if (!uniqueIds.length) return;
+  mustUseSafeTestDatabase();
+  const deletion = await Model.deleteMany({ _id: { $in: uniqueIds } });
+  if (deletion?.acknowledged === false) throw new Error('Cleanup delete was not acknowledged; ownership retained for retry');
+  releaseOwned(Model, uniqueIds);
+};
 const cleanup = async () => {
   mustUseSafeTestDatabase();
-  const [users, hotels, bookings, modifications] = await Promise.all([
-    User.find({ email: /@phase44\.test$/ }).select('_id').lean(),
-    Hotel.find({ name: /^P44 / }).select('_id').lean(),
-    Booking.find({ bookingId: /^P44-/ }).select('_id').lean(),
-    BookingModification.find({ idempotencyKey: /^p44-/ }).select('_id').lean(),
-  ]);
-  const userIds = users.map((d) => d._id);
-  const hotelIds = hotels.map((d) => d._id);
-  const bookingIds = bookings.map((d) => d._id);
-  const modificationIds = modifications.map((d) => d._id);
-  await Promise.all([
-    PaymentReconciliation.deleteMany({
-      $or: [{ bookingId: { $in: bookingIds } }, { modificationId: { $in: modificationIds } }, { reconciliationKey: /phase44|P44|p44/ }],
-    }),
-    BookingModification.deleteMany({ _id: { $in: modificationIds } }),
-    RoomUnitBookingDay.deleteMany({ $or: [{ bookingId: { $in: bookingIds } }, { hotelId: { $in: hotelIds } }] }),
-    Booking.deleteMany({ _id: { $in: bookingIds } }),
-    RoomUnit.deleteMany({ hotelId: { $in: hotelIds } }),
-    RoomType.deleteMany({ hotelId: { $in: hotelIds } }),
-    Hotel.deleteMany({ _id: { $in: hotelIds } }),
-    User.deleteMany({ _id: { $in: userIds } }),
-  ]);
+  const bookingIds = idsFor(Booking);
+  const userIds = idsFor(User);
+  const hotelIds = idsFor(Hotel);
+  const roomTypeIds = idsFor(RoomType);
+  const roomUnitIds = idsFor(RoomUnit);
+  const modificationRefs = [
+    ...(bookingIds.length ? [{ bookingId: { $in: bookingIds } }] : []),
+    ...(userIds.length ? [{ actorId: { $in: userIds } }] : []),
+  ];
+  const modificationIds = modificationRefs.length
+    ? await collectExactIds(BookingModification, { $or: modificationRefs }, {
+      references: [{ field: 'bookingId', Model: Booking }, { field: 'actorId', Model: User }],
+    })
+    : [];
+  const reconciliationRefs = [
+    ...(bookingIds.length ? [{ bookingId: { $in: bookingIds } }] : []),
+    ...(modificationIds.length ? [{ modificationId: { $in: modificationIds } }] : []),
+  ];
+  if (reconciliationRefs.length) {
+    const reconciliationIds = await collectExactIds(PaymentReconciliation, { $or: reconciliationRefs }, {
+      references: [{ field: 'bookingId', Model: Booking }, { field: 'modificationId', Model: BookingModification }],
+    });
+    await deleteExactIds(PaymentReconciliation, reconciliationIds);
+  }
+  const inventoryRefs = [
+    ...(bookingIds.length ? [{ bookingId: { $in: bookingIds } }] : []),
+    ...(hotelIds.length ? [{ hotelId: { $in: hotelIds } }] : []),
+    ...(roomTypeIds.length ? [{ roomTypeId: { $in: roomTypeIds } }] : []),
+    ...(roomUnitIds.length ? [{ roomUnitId: { $in: roomUnitIds } }] : []),
+  ];
+  if (inventoryRefs.length) {
+    const inventoryIds = await collectExactIds(RoomUnitBookingDay, { $or: inventoryRefs }, {
+      references: [
+        { field: 'bookingId', Model: Booking }, { field: 'hotelId', Model: Hotel },
+        { field: 'roomTypeId', Model: RoomType }, { field: 'roomUnitId', Model: RoomUnit },
+      ],
+    });
+    await deleteExactIds(RoomUnitBookingDay, inventoryIds);
+  }
+  for (const Model of [PaymentReconciliation, RoomUnitBookingDay, BookingModification, Booking, RoomUnit, RoomType, Hotel, User]) {
+    await deleteExactIds(Model, idsFor(Model));
+  }
+  clearOwnership();
 };
 
 test.before(async () => {
   try {
-    mustUseSafeTestDatabase();
-    await mongoose.connect(TEST_MONGO_URI, {
-      serverSelectionTimeoutMS: TEST_SERVER_SELECTION_TIMEOUT_MS,
-      connectTimeoutMS: TEST_CONNECT_TIMEOUT_MS,
-    });
+    validateTestTarget();
+    await mongoose.connect(TEST_MONGO_URI, TEST_CONNECT_OPTIONS);
     mustUseSafeTestDatabase();
     await Promise.all([Booking, BookingModification, Hotel, RoomType, RoomUnit, RoomUnitBookingDay, User, PaymentReconciliation].map((Model) => Model.createIndexes()));
     await cleanup();
@@ -111,13 +161,13 @@ const provider = ({ payment, items, error } = {}) => ({
 });
 
 const fixture = async ({ status = 'pending', paymentStatus = 'pending', withLock = true } = {}) => {
-  const customer = await User.create({
+  const customer = await createOwned(User, {
     name: 'P44 Customer',
     email: `customer-${TEST_RUN}-${Date.now()}@phase44.test`,
     phone: '9000000000',
     password: 'password123',
   });
-  const partner = await User.create({
+  const partner = await createOwned(User, {
     name: 'P44 Partner',
     email: `partner-${TEST_RUN}-${Date.now()}@phase44.test`,
     phone: '9000000001',
@@ -125,17 +175,17 @@ const fixture = async ({ status = 'pending', paymentStatus = 'pending', withLock
     role: 'partner',
     partnerStatus: 'approved',
   });
-  const hotel = await Hotel.create({
+  const hotel = await createOwned(Hotel, {
     name: `P44 Hotel ${TEST_RUN}`,
     partnerId: partner._id,
     location: 'Vrindavan',
     googleMapLink: 'https://maps.example.test',
     nearestTemple: 'Banke Bihari',
   });
-  const roomType = await RoomType.create({ hotelId: hotel._id, partnerId: partner._id, name: `P44 Room ${TEST_RUN}`, pricePerNight: 1000, status: 'active' });
-  const unit = await RoomUnit.create({ hotelId: hotel._id, roomTypeId: roomType._id, partnerId: partner._id, number: `P44-${Date.now()}`, status: 'available' });
-  const booking = await Booking.create({
-    bookingId: `P44-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+  const roomType = await createOwned(RoomType, { hotelId: hotel._id, partnerId: partner._id, name: `P44 Room ${TEST_RUN}`, pricePerNight: 1000, status: 'active' });
+  const unit = await createOwned(RoomUnit, { hotelId: hotel._id, roomTypeId: roomType._id, partnerId: partner._id, number: `P44-${TEST_RUN}-${Date.now()}`, status: 'available' });
+  const booking = await createOwned(Booking, {
+    bookingId: `${TEST_RUN}-booking-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     bookingType: 'room_type',
     itemId: String(roomType._id),
     itemName: hotel.name,
@@ -159,7 +209,7 @@ const fixture = async ({ status = 'pending', paymentStatus = 'pending', withLock
     paymentHoldExpiresAt: new Date(Date.now() + 30 * 60 * 1000),
   });
   if (withLock) {
-    await RoomUnitBookingDay.create({ hotelId: hotel._id, roomTypeId: roomType._id, roomUnitId: unit._id, bookingId: booking._id, date: date('2026-10-10') });
+    await createOwned(RoomUnitBookingDay, { hotelId: hotel._id, roomTypeId: roomType._id, roomUnitId: unit._id, bookingId: booking._id, date: date('2026-10-10') });
   }
   return { booking, customer, partner, hotel, roomType, unit };
 };
@@ -242,11 +292,11 @@ dbTest('two concurrent reconciliation jobs do not double-confirm', async () => {
 
 dbTest('modification payment reconciles safely when already completed', async () => {
   const { booking } = await fixture({ status: 'confirmed', paymentStatus: 'paid' });
-  const modification = await BookingModification.create({
+  const modification = await createOwned(BookingModification, {
     bookingId: booking._id,
     actorId: booking.userId,
     actorRole: 'user',
-    idempotencyKey: `p44-${Date.now()}`,
+    idempotencyKey: `${TEST_RUN}-${Date.now()}`,
     status: 'completed',
     action: 'additional_payment',
     paymentAction: 'additional_payment',
@@ -264,11 +314,11 @@ dbTest('modification payment reconciles safely when already completed', async ()
 dbTest('modification reconciliation does not incorrectly change original booking payment', async () => {
   const { booking } = await fixture({ status: 'confirmed', paymentStatus: 'paid' });
   const beforePaidAt = booking.paidAt;
-  const modification = await BookingModification.create({
+  const modification = await createOwned(BookingModification, {
     bookingId: booking._id,
     actorId: booking.userId,
     actorRole: 'user',
-    idempotencyKey: `p44-${Date.now()}`,
+    idempotencyKey: `${TEST_RUN}-${Date.now()}`,
     status: 'completed',
     action: 'additional_payment',
     paymentAction: 'additional_payment',

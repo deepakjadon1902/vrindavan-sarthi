@@ -30,6 +30,7 @@ const mapPartnerDocuments = (value: unknown): PartnerDocument[] => {
   return value.filter(isRecord).map((doc) => {
     const type = getString(doc, 'type');
     return {
+      id: getString(doc, 'id') || getString(doc, '_id') || undefined,
       name: getString(doc, 'name') || 'Document',
       type:
         type === 'aadhar_card' ||
@@ -41,7 +42,6 @@ const mapPartnerDocuments = (value: unknown): PartnerDocument[] => {
           ? type
           : 'other',
       mimeType: getString(doc, 'mimeType') || undefined,
-      url: getString(doc, 'url') || undefined,
       originalName: getString(doc, 'originalName') || undefined,
       sizeBytes: typeof doc.sizeBytes === 'number' ? doc.sizeBytes : Number(doc.sizeBytes || 0) || undefined,
       storage: (getString(doc, 'storage') as PartnerDocument['storage']) || undefined,

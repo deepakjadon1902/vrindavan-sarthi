@@ -56,11 +56,19 @@ test('admin-only payment and payout controls remain admin scoped', () => {
   const paymentRoutes = readBackendFile('routes', 'payment.routes.js');
   const partnerRoutes = readBackendFile('routes', 'partner.routes.js');
 
-  assert.match(paymentRoutes, /router\.get\('\/all',\s*protect,\s*authorize\('admin'\)/);
-  assert.match(paymentRoutes, /router\.put\('\/:id\/verify',\s*protect,\s*authorize\('admin'\)/);
-  assert.match(paymentRoutes, /router\.put\('\/:id\/reject',\s*protect,\s*authorize\('admin'\)/);
-  assert.match(partnerRoutes, /router\.get\('\/payouts',\s*protect,\s*authorize\('admin'\)/);
-  assert.match(partnerRoutes, /router\.put\('\/payouts\/:partnerId\/settled',\s*protect,\s*authorize\('admin'\)/);
+  assert.match(paymentRoutes, /router\.get\('\/all',\s*protect,\s*authorizeAdminExplicit\('view_finance'\)/);
+  assert.match(paymentRoutes, /router\.put\('\/:id\/verify',\s*protect,\s*authorizeAdminExplicit\('approve_payments'\)/);
+  assert.match(paymentRoutes, /router\.put\('\/:id\/reject',\s*protect,\s*authorizeAdminExplicit\('approve_payments'\)/);
+  assert.match(partnerRoutes, /router\.get\('\/payouts',\s*protect,\s*authorizeAdminExplicit\('view_finance'\),\s*authorizeAdminExplicit\('view_partner_bank_details'\)/);
+  assert.match(partnerRoutes, /router\.put\('\/payouts\/:partnerId\/settled',\s*protect,\s*authorizeAdminExplicit\('manage_settlements'\)/);
+});
+
+test('generic booking status cannot bypass the audited no-show workflow and settlement permission', () => {
+  const bookingRoutes = readBackendFile('routes', 'booking.routes.js');
+  assert.match(bookingRoutes, /const requireBookingStatusPermission = \(req, res, next\)[\s\S]*requestedStatus === 'settled' \? 'manage_settlements' : 'manage_bookings'/);
+  assert.match(bookingRoutes, /const allowed = \['checked_in', 'checked_out', 'completed', 'settled'\]/);
+  assert.doesNotMatch(bookingRoutes, /const allowed = \[[^\]]*'no_show'[^\]]*\]/);
+  assert.match(bookingRoutes, /router\.put\('\/:id\/no-show', protect, authorize\('admin', 'partner'\), requirePermissionForAdmin\('approve_refunds'\)/);
 });
 
 test('public registration cannot create admin accounts from request body role', () => {

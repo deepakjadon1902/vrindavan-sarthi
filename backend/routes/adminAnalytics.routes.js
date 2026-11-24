@@ -1,6 +1,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
-const { protect, authorizeAdmin } = require('../middleware/auth');
+const { protect, authorizeAdmin, authorizeAdminExplicit, hasAdminPermission } = require('../middleware/auth');
+const { logAdminAction } = require('../utils/adminAuditLogger');
 const Booking = require('../models/Booking');
 const User = require('../models/User');
 const Hotel = require('../models/Hotel');
@@ -13,6 +14,19 @@ const RefundOperation = require('../models/RefundOperation');
 const { repairPaidAwaitingCustomerPaymentBookings } = require('../utils/reservationLifecycle');
 
 const router = express.Router();
+
+const auditFinanceRead = (entityType, onlyWhenPermitted = false) => async (req, res, next) => {
+  if (onlyWhenPermitted && !hasAdminPermission(req.user, 'view_finance')) return next();
+  const entry = await logAdminAction({
+    actor: req.user,
+    action: 'payment_records_accessed',
+    targetEntityType: entityType,
+    reason: 'Authorized financial analytics retrieval',
+    req,
+  });
+  if (!entry) return res.status(503).json({ success: false, message: 'Financial analytics access audit is temporarily unavailable' });
+  return next();
+};
 
 const calculateDateRange = (period, startDate, endDate) => {
   const now = new Date();
@@ -68,7 +82,7 @@ const calculateDateRange = (period, startDate, endDate) => {
 };
 
 // Legacy analytics endpoint (backward compatibility)
-router.get('/analytics', protect, authorizeAdmin('view_reports'), async (req, res) => {
+router.get('/analytics', protect, authorizeAdminExplicit('view_finance'), auditFinanceRead('admin_analytics'), async (req, res) => {
   try {
     const dbReadyState = mongoose.connection.readyState;
     await repairPaidAwaitingCustomerPaymentBookings();
@@ -133,7 +147,7 @@ router.get('/analytics', protect, authorizeAdmin('view_reports'), async (req, re
 });
 
 // Comprehensive Dashboard KPIs with Date Filters
-router.get('/dashboard-kpis', protect, authorizeAdmin('view_reports'), async (req, res) => {
+router.get('/dashboard-kpis', protect, authorizeAdmin('view_reports'), auditFinanceRead('admin_dashboard_kpis', true), async (req, res) => {
   try {
     const { period = 'allTime', startDate, endDate } = req.query;
     const { start, end } = calculateDateRange(period, startDate, endDate);
@@ -277,7 +291,7 @@ router.get('/dashboard-kpis', protect, authorizeAdmin('view_reports'), async (re
           completed: completedBookings,
           cancelled: cancelledBookings,
         },
-        financials: {
+        financials: hasAdminPermission(req.user, 'view_finance') ? {
           totalBookingValue: Math.round(fin.totalBookingValue || 0),
           onlineCollections: Math.round(fin.onlineCollections || 0),
           deskCollections: Math.round(fin.deskCollections || 0),
@@ -286,7 +300,7 @@ router.get('/dashboard-kpis', protect, authorizeAdmin('view_reports'), async (re
           pendingPartnerRemittance: Math.round(pendingPartnerRemittance),
           pendingRefundRequests,
           openComplaints,
-        },
+        } : { openComplaints },
       },
     });
   } catch (err) {
@@ -295,7 +309,7 @@ router.get('/dashboard-kpis', protect, authorizeAdmin('view_reports'), async (re
 });
 
 // Platform Revenue & Commission Overview
-router.get('/revenue-summary', protect, authorizeAdmin('view_reports'), async (req, res) => {
+router.get('/revenue-summary', protect, authorizeAdminExplicit('view_finance'), auditFinanceRead('admin_revenue_summary'), async (req, res) => {
   try {
     const { period = 'allTime', startDate, endDate } = req.query;
     const { start, end } = calculateDateRange(period, startDate, endDate);
@@ -403,7 +417,7 @@ router.get('/revenue-summary', protect, authorizeAdmin('view_reports'), async (r
 });
 
 // Reports & Analytics generator
-router.get('/reports/:reportType', protect, authorizeAdmin('view_reports'), async (req, res) => {
+router.get('/reports/:reportType', protect, authorizeAdminExplicit('view_finance'), auditFinanceRead('admin_financial_report'), async (req, res) => {
   try {
     const { reportType } = req.params;
     const { period = 'last30days', startDate, endDate } = req.query;

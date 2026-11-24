@@ -15,7 +15,7 @@ const emailOtpSchema = new mongoose.Schema(
     },
     purpose: {
       type: String,
-      enum: ['login', 'password_reset'],
+      enum: ['login', 'password_reset', 'account_deletion'],
       default: 'login',
       index: true,
     },

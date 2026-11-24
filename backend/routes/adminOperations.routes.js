@@ -8,7 +8,8 @@ const WebhookEvent = require('../models/WebhookEvent');
 const NotificationDelivery = require('../models/NotificationDelivery');
 const ChannelSyncOperation = require('../models/ChannelSyncOperation');
 const ChannelReconciliation = require('../models/ChannelReconciliation');
-const { protect, authorize } = require('../middleware/auth');
+const { protect, authorize, authorizeAdminExplicit, hasAdminPermission } = require('../middleware/auth');
+const { logAdminAction } = require('../utils/adminAuditLogger');
 const { rejectInvalidObjectId } = require('../utils/security');
 const { enqueuePaymentReconciliation } = require('../utils/paymentReconciliation');
 const { enqueueRefundOperation, reconcileRefundOperation } = require('../utils/refundOperations');
@@ -34,6 +35,32 @@ router.use(protect, authorize('admin'));
 const sendError = (res, err, fallback = 'Operational request failed') =>
   res.status(err.statusCode || 500).json({ success: false, message: err.statusCode ? err.message : fallback });
 
+const auditRead = (action, targetEntityType) => async (req, res, next) => {
+  const entry = await logAdminAction({
+    actor: req.user,
+    action,
+    targetEntityType,
+    reason: 'Authorized finance operations data retrieval',
+    req,
+  });
+  if (!entry) return res.status(503).json({ success: false, message: 'Sensitive data access audit is temporarily unavailable' });
+  return next();
+};
+
+const auditFinanceSummaryRead = async (req, res, next) => {
+  if (!hasAdminPermission(req.user, 'view_reconciliation') && !hasAdminPermission(req.user, 'view_refunds') && !hasAdminPermission(req.user, 'view_finance')) return next();
+  const entry = await logAdminAction({ actor: req.user, action: 'financial_operations_summary_accessed', targetEntityType: 'admin_operations_summary', reason: 'Authorized finance operations summary retrieval', req });
+  if (!entry) return res.status(503).json({ success: false, message: 'Finance operations summary audit is temporarily unavailable' });
+  return next();
+};
+
+const sanitizeFinanceOperation = (value) => {
+  const record = value?.toObject ? value.toObject() : { ...(value || {}) };
+  delete record.providerResponseMetadata;
+  delete record.lastError;
+  return record;
+};
+
 const listResponse = async ({ req, res, Model, filter, select, sort = { updatedAt: -1 }, mapper = (x) => x }) => {
   const { page, limit, skip } = parsePagination(req.query);
   const [items, total] = await Promise.all([
@@ -47,7 +74,7 @@ const listResponse = async ({ req, res, Model, filter, select, sort = { updatedA
   });
 };
 
-router.get('/summary', async (_req, res) => {
+router.get('/summary', auditFinanceSummaryRead, async (_req, res) => {
   try {
     const now = new Date();
     const [
@@ -79,17 +106,17 @@ router.get('/summary', async (_req, res) => {
       data: {
         generatedAt: new Date(),
         bookings: { pending: pendingBookings, expiredCandidates: stalePendingBookings, byStatus: bookingStatus },
-        paymentReconciliation,
-        refunds,
-        webhooks,
+        paymentReconciliation: hasAdminPermission(req.user, 'view_reconciliation') ? paymentReconciliation : undefined,
+        refunds: hasAdminPermission(req.user, 'view_refunds') ? refunds : undefined,
+        webhooks: hasAdminPermission(_req.user, 'view_finance') ? webhooks : undefined,
         notifications,
         channelSync,
         channelReconciliation,
         queues: queueHealth,
         actionRequired: {
-          paymentReconciliations: (paymentReconciliation.reconciliation_required || 0) + (paymentReconciliation.failed || 0),
-          refunds: (refunds.reconciliation_required || 0) + (refunds.failed || 0),
-          webhooks: webhooks.failed || 0,
+          paymentReconciliations: hasAdminPermission(req.user, 'view_reconciliation') ? (paymentReconciliation.reconciliation_required || 0) + (paymentReconciliation.failed || 0) : undefined,
+          refunds: hasAdminPermission(req.user, 'view_refunds') ? (refunds.reconciliation_required || 0) + (refunds.failed || 0) : undefined,
+          webhooks: hasAdminPermission(_req.user, 'view_finance') ? webhooks.failed || 0 : undefined,
           notifications: (notifications.reconciliation_required || 0) + (notifications.failed || 0),
           channelSync: (channelSync.reconciliation_required || 0) + (channelSync.failed || 0),
           channelReconciliation: (channelReconciliation.open || 0) + (channelReconciliation.reviewing || 0),
@@ -122,7 +149,7 @@ router.get('/health', async (_req, res) => {
   }
 });
 
-router.get('/payment-reconciliations', async (req, res) => {
+router.get('/payment-reconciliations', authorizeAdminExplicit('view_reconciliation'), auditRead('payment_reconciliation_accessed', 'payment_reconciliation_directory'), async (req, res) => {
   try {
     const filter = {};
     addStringFilter(filter, req.query, 'status', 'reconciliationStatus');
@@ -140,16 +167,17 @@ router.get('/payment-reconciliations', async (req, res) => {
       filter,
       select: '-providerResponseMetadata',
       sort: { updatedAt: -1 },
+      mapper: sanitizeFinanceOperation,
     });
   } catch (err) {
     sendError(res, err, 'Payment reconciliation list failed');
   }
 });
 
-router.get('/payment-reconciliations/:id', async (req, res) => {
+router.get('/payment-reconciliations/:id', authorizeAdminExplicit('view_reconciliation'), auditRead('payment_reconciliation_accessed', 'payment_reconciliation'), async (req, res) => {
   try {
     if (rejectInvalidObjectId(res, req.params.id, 'payment reconciliation id')) return;
-    const record = await PaymentReconciliation.findById(req.params.id).lean();
+    const record = await PaymentReconciliation.findById(req.params.id).select('-providerResponseMetadata').lean();
     if (!record) return res.status(404).json({ success: false, message: 'Payment reconciliation not found' });
     res.json({ success: true, data: record });
   } catch (err) {
@@ -157,7 +185,7 @@ router.get('/payment-reconciliations/:id', async (req, res) => {
   }
 });
 
-router.post('/payment-reconciliations/:id/retry', async (req, res) => {
+router.post('/payment-reconciliations/:id/retry', authorizeAdminExplicit('manage_reconciliation'), async (req, res) => {
   try {
     if (rejectInvalidObjectId(res, req.params.id, 'payment reconciliation id')) return;
     const record = await PaymentReconciliation.findById(req.params.id);
@@ -165,6 +193,8 @@ router.post('/payment-reconciliations/:id/retry', async (req, res) => {
     if (['resolved', 'processing'].includes(String(record.reconciliationStatus || ''))) {
       throw httpError('Payment reconciliation cannot be retried in its current state', 409);
     }
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_reconciliation_updated', targetEntityType: 'payment_reconciliation', targetEntityId: record._id, beforeState: { status: record.reconciliationStatus }, afterState: { status: 'pending', action: 'retry' }, req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Payment reconciliation audit is temporarily unavailable' });
     record.reconciliationStatus = 'pending';
     record.nextCheckAt = new Date();
     record.failureReason = undefined;
@@ -172,13 +202,13 @@ router.post('/payment-reconciliations/:id/retry', async (req, res) => {
     const targetId = record.targetType === 'booking' ? record.bookingId : record.modificationId;
     const queued = await enqueuePaymentReconciliation({ targetType: record.targetType, targetId, paymentId: record.paymentId });
     console.log(`[operations] admin=${req.user._id} action=payment_reconciliation_retry id=${record._id}`);
-    res.json({ success: true, data: record, queued });
+    res.json({ success: true, data: sanitizeFinanceOperation(record), queued });
   } catch (err) {
     sendError(res, err, 'Payment reconciliation retry failed');
   }
 });
 
-router.get('/refunds', async (req, res) => {
+router.get('/refunds', authorizeAdminExplicit('view_refunds'), auditRead('refund_records_accessed', 'refund_directory'), async (req, res) => {
   try {
     const filter = {};
     addStringFilter(filter, req.query, 'status');
@@ -187,16 +217,16 @@ router.get('/refunds', async (req, res) => {
     addObjectIdFilter(filter, req.query, 'bookingId');
     addObjectIdFilter(filter, req.query, 'modificationId');
     addDateRange(filter, req.query);
-    await listResponse({ req, res, Model: RefundOperation, filter, select: '-providerResponseMetadata', sort: { updatedAt: -1 } });
+    await listResponse({ req, res, Model: RefundOperation, filter, select: '-providerResponseMetadata -lastError', sort: { updatedAt: -1 }, mapper: sanitizeFinanceOperation });
   } catch (err) {
     sendError(res, err, 'Refund operation list failed');
   }
 });
 
-router.get('/refunds/:id', async (req, res) => {
+router.get('/refunds/:id', authorizeAdminExplicit('view_refunds'), auditRead('refund_records_accessed', 'refund_operation'), async (req, res) => {
   try {
     if (rejectInvalidObjectId(res, req.params.id, 'refund operation id')) return;
-    const record = await RefundOperation.findById(req.params.id).lean();
+    const record = await RefundOperation.findById(req.params.id).select('-providerResponseMetadata -lastError').lean();
     if (!record) return res.status(404).json({ success: false, message: 'Refund operation not found' });
     res.json({ success: true, data: record });
   } catch (err) {
@@ -204,7 +234,7 @@ router.get('/refunds/:id', async (req, res) => {
   }
 });
 
-router.post('/refunds/:id/retry', async (req, res) => {
+router.post('/refunds/:id/retry', authorizeAdminExplicit('approve_refunds'), async (req, res) => {
   try {
     if (rejectInvalidObjectId(res, req.params.id, 'refund operation id')) return;
     const operation = await RefundOperation.findById(req.params.id);
@@ -212,32 +242,36 @@ router.post('/refunds/:id/retry', async (req, res) => {
     if (['processed', 'processing'].includes(String(operation.status || ''))) {
       throw httpError('Refund operation cannot be retried in its current state', 409);
     }
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'refund_operation_updated', targetEntityType: 'refund_operation', targetEntityId: operation._id, beforeState: { status: operation.status }, afterState: { status: 'requested', action: 'retry' }, req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Refund operation audit is temporarily unavailable' });
     operation.status = 'requested';
     operation.lastError = undefined;
     operation.lastErrorAt = undefined;
     await operation.save();
     const queued = await enqueueRefundOperation(operation);
     console.log(`[operations] admin=${req.user._id} action=refund_retry id=${operation._id}`);
-    res.json({ success: true, data: operation, queued });
+    res.json({ success: true, data: sanitizeFinanceOperation(operation), queued });
   } catch (err) {
     sendError(res, err, 'Refund retry failed');
   }
 });
 
-router.post('/refunds/:id/reconcile', async (req, res) => {
+router.post('/refunds/:id/reconcile', authorizeAdminExplicit('manage_reconciliation'), async (req, res) => {
   try {
     if (rejectInvalidObjectId(res, req.params.id, 'refund operation id')) return;
     const operation = await RefundOperation.findById(req.params.id);
     if (!operation) return res.status(404).json({ success: false, message: 'Refund operation not found' });
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'refund_operation_updated', targetEntityType: 'refund_operation', targetEntityId: operation._id, beforeState: { status: operation.status }, afterState: { action: 'reconcile' }, req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Refund operation audit is temporarily unavailable' });
     const reconciled = await reconcileRefundOperation(operation);
     console.log(`[operations] admin=${req.user._id} action=refund_reconcile id=${operation._id}`);
-    res.json({ success: true, data: reconciled });
+    res.json({ success: true, data: sanitizeFinanceOperation(reconciled) });
   } catch (err) {
     sendError(res, err, 'Refund reconciliation failed');
   }
 });
 
-router.get('/webhooks', async (req, res) => {
+router.get('/webhooks', authorizeAdminExplicit('view_finance'), auditRead('payment_webhooks_accessed', 'webhook_event_directory'), async (req, res) => {
   try {
     const filter = {};
     addStringFilter(filter, req.query, 'status');
@@ -253,7 +287,7 @@ router.get('/webhooks', async (req, res) => {
   }
 });
 
-router.get('/webhooks/:id', async (req, res) => {
+router.get('/webhooks/:id', authorizeAdminExplicit('view_finance'), auditRead('payment_webhooks_accessed', 'webhook_event'), async (req, res) => {
   try {
     if (rejectInvalidObjectId(res, req.params.id, 'webhook event id')) return;
     const record = await WebhookEvent.findById(req.params.id).lean();
@@ -264,12 +298,14 @@ router.get('/webhooks/:id', async (req, res) => {
   }
 });
 
-router.post('/webhooks/:id/retry', async (req, res) => {
+router.post('/webhooks/:id/retry', authorizeAdminExplicit('manage_reconciliation'), async (req, res) => {
   try {
     if (rejectInvalidObjectId(res, req.params.id, 'webhook event id')) return;
     const event = await WebhookEvent.findById(req.params.id);
     if (!event) return res.status(404).json({ success: false, message: 'Webhook event not found' });
     if (event.status === 'processed') throw httpError('Processed webhook cannot be retried', 409);
+    const auditEntry = await logAdminAction({ actor: req.user, action: 'payment_webhook_retry', targetEntityType: 'webhook_event', targetEntityId: event._id, beforeState: { status: event.status }, afterState: { status: 'received', action: 'retry' }, reason: 'Authorized webhook retry', req });
+    if (!auditEntry) return res.status(503).json({ success: false, message: 'Webhook retry audit is temporarily unavailable' });
     event.status = 'received';
     event.lastError = undefined;
     event.lastErrorAt = undefined;
@@ -403,7 +439,7 @@ router.post('/channel-sync/:id/retry', async (req, res) => {
   }
 });
 
-router.get('/bookings', async (req, res) => {
+router.get('/bookings', authorizeAdminExplicit('view_finance'), auditRead('payment_records_accessed', 'operational_booking_directory'), async (req, res) => {
   try {
     const filter = {};
     addStringFilter(filter, req.query, 'bookingStatus');

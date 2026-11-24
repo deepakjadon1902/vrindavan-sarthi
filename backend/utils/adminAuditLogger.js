@@ -10,6 +10,16 @@ const SENSITIVE_KEYS = new Set([
   'authorization',
   'cvv',
   'credit_card',
+  'url',
+  'publicid',
+  'public_id',
+  'bankdetails',
+  'account_number',
+  'account_holder_name',
+  'ifsc_code',
+  'api_key',
+  'api_secret',
+  'access_token',
 ]);
 
 const sanitizeForAudit = (obj) => {
@@ -65,8 +75,8 @@ const logAdminAction = async ({
     });
 
     return entry;
-  } catch (err) {
-    console.error('[adminAuditLogger] Failed to record audit log:', err.message);
+  } catch {
+    console.error('[adminAuditLogger] Failed to record audit log');
     return null;
   }
 };

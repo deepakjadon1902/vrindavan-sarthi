@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { api, withAuth } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
+import { hasAdminPermission } from '@/lib/adminPermissions';
 
 type CancelledBooking = {
   _id: string;
@@ -54,6 +55,9 @@ const formatDate = (val?: string) => (val ? new Date(val).toLocaleDateString('en
 
 const AdminCancellations = () => {
   const token = useAuthStore((s) => s.token);
+  const adminRole = useAuthStore((s) => s.user?.adminRole);
+  const canViewRefunds = hasAdminPermission(adminRole, 'view_refunds');
+  const canApproveRefunds = hasAdminPermission(adminRole, 'approve_refunds');
   const [bookings, setBookings] = useState<CancelledBooking[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -70,7 +74,7 @@ const AdminCancellations = () => {
   const [overrideLoading, setOverrideLoading] = useState(false);
 
   const fetchCancellations = async () => {
-    if (!token) return;
+    if (!token || !canViewRefunds) return;
     setLoading(true);
     try {
       const res = await api.get('/bookings/admin/cancellations', {
@@ -89,7 +93,11 @@ const AdminCancellations = () => {
 
   useEffect(() => {
     void fetchCancellations();
-  }, [token, statusFilter]);
+  }, [canViewRefunds, token, statusFilter]);
+
+  if (!canViewRefunds) {
+    return <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">You do not have permission to view refund records.</div>;
+  }
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -322,7 +330,7 @@ const AdminCancellations = () => {
                       >
                         Inspect
                       </button>
-                      {Number(b.refundableAmount || 0) > 0 && b.refundStatus !== 'processed' && (
+                      {canApproveRefunds && Number(b.refundableAmount || 0) > 0 && b.refundStatus !== 'processed' && (
                         <button
                           onClick={() => void handleSimulateRefund(b)}
                           disabled={simulatingId === b._id}
@@ -453,7 +461,7 @@ const AdminCancellations = () => {
                 )}
 
                 {/* Toggle Override Form */}
-                {selectedBooking.refundStatus !== 'processed' && (
+                {canApproveRefunds && selectedBooking.refundStatus !== 'processed' && (
                   <div className="pt-2 border-t border-border">
                     {!showOverrideForm ? (
                       <button
@@ -523,7 +531,7 @@ const AdminCancellations = () => {
               >
                 Close
               </button>
-              {Number(selectedBooking.refundableAmount || 0) > 0 && selectedBooking.refundStatus !== 'processed' && (
+              {canApproveRefunds && Number(selectedBooking.refundableAmount || 0) > 0 && selectedBooking.refundStatus !== 'processed' && (
                 <button
                   onClick={() => void handleSimulateRefund(selectedBooking)}
                   disabled={simulatingId === selectedBooking._id}

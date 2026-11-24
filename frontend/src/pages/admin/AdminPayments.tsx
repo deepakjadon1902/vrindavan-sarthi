@@ -4,8 +4,13 @@ import { CreditCard, CheckCircle2, XCircle, Clock, IndianRupee, Eye } from 'luci
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import RecordPagination, { useRecordPagination } from '@/components/shared/RecordPagination';
+import { useAuthStore } from '@/store/authStore';
+import { hasAdminPermission } from '@/lib/adminPermissions';
 
 const AdminPayments = () => {
+  const adminRole = useAuthStore((s) => s.user?.adminRole);
+  const canViewFinance = hasAdminPermission(adminRole, 'view_finance');
+  const canApprovePayments = hasAdminPermission(adminRole, 'approve_payments');
   const { adminBookings, fetchAllBookings, verifyPayment, rejectPayment, isLoading } = useBookingStore();
   const { adminOrders, fetchAllOrders, verifyOrderPayment, rejectOrderPayment, isLoadingOrders } = useProductStore();
 
@@ -14,9 +19,10 @@ const AdminPayments = () => {
   const [selectedUpi, setSelectedUpi] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!canViewFinance) return;
     fetchAllOrders();
     fetchAllBookings();
-  }, [fetchAllBookings, fetchAllOrders]);
+  }, [canViewFinance, fetchAllBookings, fetchAllOrders]);
 
   const allBookings = useMemo(
     () => [...adminBookings].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
@@ -199,6 +205,10 @@ const AdminPayments = () => {
     return <Clock size={14} className="text-brand-saffron" />;
   };
 
+  if (!canViewFinance) {
+    return <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">You do not have permission to view payment records.</div>;
+  }
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -308,7 +318,7 @@ const AdminPayments = () => {
                   <td className="px-4 py-3 font-body text-xs text-muted-foreground hidden lg:table-cell">{p.partnerName || 'Admin'}</td>
                   <td className="px-4 py-3 font-body text-xs text-muted-foreground hidden lg:table-cell">{new Date(p.date).toLocaleDateString()}</td>
                   <td className="px-4 py-3">
-                    {p.paymentStatus === 'pending' && p.paymentProvider !== 'razorpay' ? (
+                    {canApprovePayments && p.paymentStatus === 'pending' && p.paymentProvider !== 'razorpay' ? (
                       <div className="flex gap-1">
                         <button onClick={() => handleVerify(p)} className="px-2 py-1 rounded bg-brand-green/10 text-brand-green font-body text-[10px] hover:bg-brand-green/20 transition-colors">Verify</button>
                         <button onClick={() => handleReject(p)} className="px-2 py-1 rounded bg-destructive/10 text-destructive font-body text-[10px] hover:bg-destructive/20 transition-colors">Reject</button>

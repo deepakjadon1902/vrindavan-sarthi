@@ -131,7 +131,9 @@ export async function requestCameraPermissionAndEnumerate(
       probeStream.getTracks().forEach((track) => {
         try {
           track.stop();
-        } catch {}
+        } catch {
+          // The platform may have already released this probe track.
+        }
       });
     }
 
@@ -182,7 +184,9 @@ export async function requestCameraPermissionAndEnumerate(
       probeStream.getTracks().forEach((track) => {
         try {
           track.stop();
-        } catch {}
+        } catch {
+          // The platform may have already released this probe track.
+        }
       });
     }
 
@@ -268,7 +272,9 @@ export function extractBookingReference(input: string): string {
       const params = new URLSearchParams(queryPart);
       const val = params.get('ref') || params.get('id') || params.get('bookingId');
       if (val) return String(val).trim();
-    } catch {}
+    } catch {
+      // Ignore malformed scanned query parameters and continue parsing the raw value.
+    }
   }
 
   // 2. Scanned path URL (e.g. https://domain/verify-booking/10000001 or /bookings/verify/...)

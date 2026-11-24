@@ -33,7 +33,7 @@ const policyRoutes = require('../routes/policy.routes');
 const bookingRoutes = require('../routes/booking.routes');
 const paymentRoutes = require('../routes/payment.routes');
 
-const STAGING_URI = process.env.STAGING_MONGO_URI || 'mongodb://127.0.0.1:27018/vrindavan_sarthi_staging';
+const TEST_MONGO_URI = process.env.PHASE_2_1_MONGO_URI || 'mongodb://127.0.0.1:27018/vrindavan_sarthi_test';
 
 describe('Staging Negative & Security Test Suite', () => {
   let dbConnection = null;
@@ -74,7 +74,8 @@ describe('Staging Negative & Security Test Suite', () => {
   };
 
   before(async () => {
-    assertIsolatedStagingEnvironment(STAGING_URI);
+    const guard = assertIsolatedStagingEnvironment(TEST_MONGO_URI);
+    assert.equal(guard.dbName, 'vrindavan_sarthi_test');
     prevJwtSecret = process.env.JWT_SECRET;
     prevRzpKey = process.env.RAZORPAY_KEY_ID;
     prevRzpSecret = process.env.RAZORPAY_KEY_SECRET;
@@ -82,7 +83,7 @@ describe('Staging Negative & Security Test Suite', () => {
     process.env.RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || 'rzp_test_staging_mock_592';
     process.env.RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || 'staging_mock_secret_592';
 
-    dbConnection = await mongoose.connect(STAGING_URI);
+    dbConnection = await mongoose.connect(TEST_MONGO_URI);
 
     const app = express();
     app.use(express.json());

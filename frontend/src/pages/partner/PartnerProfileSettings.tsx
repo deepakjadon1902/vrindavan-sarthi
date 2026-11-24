@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { FileText, Image as ImageIcon, Save, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthStore } from '@/store/authStore';
-import type { PartnerDocumentUpload } from '@/types/auth.types';
-import { resolveBackendAssetUrl } from '@/lib/api';
+import type { PartnerDocument, PartnerDocumentUpload } from '@/types/auth.types';
+import { downloadBlob, fetchPartnerDocument } from '@/lib/partnerDocuments';
 
 const DOCUMENT_TYPES = [
   { value: 'aadhar_card', label: 'Aadhaar Card' },
@@ -89,7 +89,7 @@ const optimizeImageDocument = (file: File) =>
   });
 
 const PartnerProfileSettings = () => {
-  const { user, updateProfile, uploadPartnerDocuments } = useAuthStore();
+  const { user, token, updateProfile, uploadPartnerDocuments } = useAuthStore();
   const [displayName, setDisplayName] = useState(user?.profileDisplayName || user?.businessName || user?.name || '');
   const [bio, setBio] = useState(user?.profileBio || user?.businessDescription || '');
   const [profilePicture, setProfilePicture] = useState(user?.profilePicture || user?.avatar || '');
@@ -104,6 +104,16 @@ const PartnerProfileSettings = () => {
   const [documents, setDocuments] = useState<PartnerDocumentUpload[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+
+  const downloadExistingDocument = async (doc: PartnerDocument) => {
+    if (!token || !user?.id || !doc.id) return toast.error('This document is missing its secure reference.');
+    try {
+      const blob = await fetchPartnerDocument(user.id, doc.id, token);
+      downloadBlob(blob, doc.name || 'partner-document');
+    } catch {
+      toast.error('Unable to download this document. Please try again.');
+    }
+  };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -279,7 +289,7 @@ const PartnerProfileSettings = () => {
       <div className="bg-card border border-border rounded-xl p-6 space-y-4">
         <div>
           <h3 className="font-heading text-lg font-semibold text-foreground">Verification Documents</h3>
-          <p className="font-body text-xs text-muted-foreground">Choose the document type first, then upload one or more files. Files are stored as URLs; the database keeps only metadata.</p>
+          <p className="font-body text-xs text-muted-foreground">Choose the document type first, then upload one or more files. Documents are stored privately and are available only through authenticated access.</p>
           <p className="mt-2 rounded-lg border border-brand-gold/30 bg-brand-gold/10 px-3 py-2 font-body text-xs font-semibold text-foreground">
             Upload only clear legal documents in PNG, JPG, WEBP, PDF, DOC, or DOCX format. Image documents are automatically optimized to small WebP files before storage.
           </p>
@@ -288,12 +298,12 @@ const PartnerProfileSettings = () => {
         {user?.partnerDocuments?.length ? (
           <div className="grid gap-2">
             {user.partnerDocuments.map((doc, index) => (
-              <div key={`${doc.url}-${index}`} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
+              <div key={`${doc.id || doc.name}-${index}`} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
                 <div className="min-w-0">
                   <p className="font-body text-sm text-foreground truncate">{doc.name || doc.originalName || `Document ${index + 1}`}</p>
                   <p className="font-body text-xs text-muted-foreground">{getDocumentLabel(doc.type)}{doc.mimeType ? ` - ${doc.mimeType}` : ''}{doc.sizeBytes ? ` - ${formatKb(doc.sizeBytes)}` : ''}</p>
                 </div>
-                {doc.url && <a href={resolveBackendAssetUrl(doc.url)} target="_blank" rel="noreferrer" className="font-body text-xs text-brand-gold hover:underline">View</a>}
+                {doc.id && <button type="button" onClick={() => void downloadExistingDocument(doc)} className="font-body text-xs text-brand-gold hover:underline">Download</button>}
               </div>
             ))}
           </div>

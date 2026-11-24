@@ -29,124 +29,132 @@ const { parseDateOnlyToUTC, enumerateDatesUTC } = require('../utils/date');
 const { tryReserveRoomUnitsForBooking, transitionBookingStatus } = require('../utils/reservationLifecycle');
 const { createModification, verifyModificationPayment } = require('../utils/bookingModification');
 const { resetRazorpayProvider, setRazorpayProvider } = require('../utils/razorpay');
+const { TEST_DB_NAME, validateTestMongoTarget } = require('./helpers/testMongoTarget');
+const { createTestRunOwnership } = require('./helpers/testRunOwnership');
 
-const TEST_DB_NAME = 'vrindavan_sarthi_test';
 const TEST_MONGO_URI = process.env.PHASE_2_1_MONGO_URI;
 const TEST_CONNECT_TIMEOUT_MS = 10_000;
 const TEST_SERVER_SELECTION_TIMEOUT_MS = 15_000;
+const TEST_CONNECT_OPTIONS = Object.freeze({
+  serverSelectionTimeoutMS: TEST_SERVER_SELECTION_TIMEOUT_MS,
+  connectTimeoutMS: TEST_CONNECT_TIMEOUT_MS,
+});
 const TEST_RUN = `phase3-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const collectionsToClean = [Booking, BookingModification, Hotel, RoomType, RoomUnit, RoomUnitBlock, RoomUnitBookingDay, User];
+const trackedIds = new Map();
+const trackedWebhookEventIds = new Set();
+const ownership = createTestRunOwnership({
+  runId: TEST_RUN,
+  trackedIds,
+  mongoose,
+});
+const { createOwned, createOwnedMany, saveOwned, trackRelated, registerRunKey, idsFor, ownsId, releaseOwned, clearOwnership } = ownership;
 let setupError = null;
 
-const getConfiguredTestDbName = () => {
-  if (!TEST_MONGO_URI) {
-    throw new Error('PHASE_2_1_MONGO_URI is required for Phase 3 Atlas integration tests');
-  }
-  return new URL(TEST_MONGO_URI).pathname.replace('/', '');
+const validateTestTarget = ({ requireConnected = false } = {}) => {
+  validateTestMongoTarget({
+    uri: TEST_MONGO_URI,
+    nodeEnv: process.env.NODE_ENV,
+    nodeTlsRejectUnauthorized: process.env.NODE_TLS_REJECT_UNAUTHORIZED,
+    nodeOptions: process.env.NODE_OPTIONS,
+    connectOptions: TEST_CONNECT_OPTIONS,
+    requireConnected,
+    connectedDbName: mongoose.connection.db?.databaseName,
+  });
 };
 
-const mustUseSafeTestDatabase = () => {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('Refusing Phase 3 integration tests with NODE_ENV=production');
-  }
-  const dbName = mongoose.connection.db?.databaseName || getConfiguredTestDbName();
-  if (dbName !== TEST_DB_NAME) {
-    throw new Error(`Refusing destructive cleanup against non-test database: ${dbName}`);
-  }
+const mustUseSafeTestDatabase = () => validateTestTarget({ requireConnected: true });
+
+const collectExactIds = async (Model, filter, evidence) => {
+  if (!filter) return [];
+  const projection = ['_id', ...(evidence?.references || []).map(({ field }) => field), ...(evidence?.runKeyFields || [])];
+  const documents = await Model.find(filter).select(projection.join(' ')).lean();
+  trackRelated(Model, documents, evidence);
+  return documents.map((document) => document._id);
+};
+
+const deleteExactIds = async (Model, ids) => {
+  const requestedIds = [...new Map(ids.map((id) => [String(id), id])).values()];
+  const unownedIds = requestedIds.filter((id) => !ownsId(Model, id));
+  if (unownedIds.length) throw new Error('Refusing test cleanup for ids not owned by this test run');
+  const uniqueIds = requestedIds;
+  if (!uniqueIds.length) return;
+  mustUseSafeTestDatabase();
+  const deletion = await Model.deleteMany({ _id: { $in: uniqueIds } });
+  if (deletion?.acknowledged === false) throw new Error('Cleanup delete was not acknowledged; ownership retained for retry');
+  releaseOwned(Model, uniqueIds);
 };
 
 const cleanup = async () => {
   mustUseSafeTestDatabase();
-  const [users, hotels, bookings] = await Promise.all([
-    User.find({ email: /@phase3\.test$/ }).select('_id').lean(),
-    Hotel.find({ name: /^(P3 Hotel|Other P3 Hotel)/ }).select('_id').lean(),
-    Booking.find({
-      $or: [
-        { bookingId: /^P3-/ },
-        { userEmail: /@phase3\.test$/ },
-        { itemName: /^P3 Hotel / },
-      ],
-    }).select('_id').lean(),
-  ]);
-
-  const userIds = users.map((doc) => doc._id);
-  const hotelIds = hotels.map((doc) => doc._id);
-  const roomTypes = await RoomType.find({
-    $or: [
-      { name: /^P3 / },
-      ...(hotelIds.length ? [{ hotelId: { $in: hotelIds } }] : []),
-    ],
-  }).select('_id').lean();
-  const roomTypeIds = roomTypes.map((doc) => doc._id);
-  const bookingIds = bookings.map((doc) => doc._id);
-  const modificationLookup = [
+  const userIds = idsFor(User);
+  const hotelIds = idsFor(Hotel);
+  const roomTypeIds = idsFor(RoomType);
+  const roomUnitRefs = [
+    ...(hotelIds.length ? [{ hotelId: { $in: hotelIds } }] : []),
+    ...(roomTypeIds.length ? [{ roomTypeId: { $in: roomTypeIds } }] : []),
+  ];
+  if (roomUnitRefs.length) await collectExactIds(RoomUnit, { $or: roomUnitRefs }, {
+    references: [{ field: 'hotelId', Model: Hotel }, { field: 'roomTypeId', Model: RoomType }],
+  });
+  const roomUnitIds = idsFor(RoomUnit);
+  const bookingIds = idsFor(Booking);
+  const modificationRefs = [
     ...(bookingIds.length ? [{ bookingId: { $in: bookingIds } }] : []),
     ...(userIds.length ? [{ actorId: { $in: userIds } }] : []),
   ];
-  const modifications = modificationLookup.length
-    ? await BookingModification.find({ $or: modificationLookup }).select('_id').lean()
-    : [];
-  const modificationIds = modifications.map((doc) => doc._id);
-  const roomUnits = await RoomUnit.find({
-    $or: [
-      ...(hotelIds.length ? [{ hotelId: { $in: hotelIds } }] : []),
-      ...(roomTypeIds.length ? [{ roomTypeId: { $in: roomTypeIds } }] : []),
-    ],
-  }).select('_id').lean();
-  const roomUnitIds = roomUnits.map((doc) => doc._id);
-
-  const relatedClauses = [
+  const modificationIds = modificationRefs.length ? await collectExactIds(BookingModification, {
+    $or: modificationRefs,
+  }, { references: [{ field: 'bookingId', Model: Booking }, { field: 'actorId', Model: User }] }) : [];
+  const inventoryRefs = [
     ...(bookingIds.length ? [{ bookingId: { $in: bookingIds } }] : []),
     ...(hotelIds.length ? [{ hotelId: { $in: hotelIds } }] : []),
     ...(roomTypeIds.length ? [{ roomTypeId: { $in: roomTypeIds } }] : []),
     ...(roomUnitIds.length ? [{ roomUnitId: { $in: roomUnitIds } }] : []),
   ];
-  const inventoryClauses = relatedClauses.filter((clause) => !clause.bookingId);
-
-  await Promise.all([
-    ...(relatedClauses.length ? [RoomUnitBookingDay.deleteMany({ $or: relatedClauses })] : []),
-    ...(inventoryClauses.length ? [RoomUnitBlock.deleteMany({ $or: inventoryClauses })] : []),
-    ...((bookingIds.length || userIds.length)
-      ? [BookingModification.deleteMany({
-        $or: [
-          ...(bookingIds.length ? [{ bookingId: { $in: bookingIds } }] : []),
-          ...(userIds.length ? [{ actorId: { $in: userIds } }] : []),
-        ],
-      })]
-      : []),
-  ]);
-
-  const parentDeletes = [
-    Booking.deleteMany({
-      $or: [
-        { bookingId: /^P3-/ },
-        { userEmail: /@phase3\.test$/ },
-        { itemName: /^P3 Hotel / },
+  if (inventoryRefs.length) {
+    const dayIds = await collectExactIds(RoomUnitBookingDay, { $or: inventoryRefs }, {
+      references: [
+        { field: 'bookingId', Model: Booking }, { field: 'hotelId', Model: Hotel },
+        { field: 'roomTypeId', Model: RoomType }, { field: 'roomUnitId', Model: RoomUnit },
       ],
-    }),
-    RoomType.deleteMany({
-      $or: [
-        { name: /^P3 / },
-        ...(hotelIds.length ? [{ hotelId: { $in: hotelIds } }] : []),
-      ],
-    }),
-    Hotel.deleteMany({ name: /^(P3 Hotel|Other P3 Hotel)/ }),
-    User.deleteMany({ email: /@phase3\.test$/ }),
-    WebhookEvent.deleteMany({ provider: 'razorpay', eventId: /^evt_phase3/ }),
-    ...(bookingIds.length ? [RefundOperation.deleteMany({ bookingId: { $in: bookingIds } })] : []),
-    ...(modificationIds.length ? [RefundOperation.deleteMany({ modificationId: { $in: modificationIds } })] : []),
+    });
+    await deleteExactIds(RoomUnitBookingDay, dayIds);
+    const blockRefs = inventoryRefs.filter((clause) => !clause.bookingId);
+    if (blockRefs.length) {
+      const blockIds = await collectExactIds(RoomUnitBlock, { $or: blockRefs }, {
+        references: [{ field: 'hotelId', Model: Hotel }, { field: 'roomTypeId', Model: RoomType }, { field: 'roomUnitId', Model: RoomUnit }],
+      });
+      await deleteExactIds(RoomUnitBlock, blockIds);
+    }
+  }
+  const refundRefs = [
+    ...(bookingIds.length ? [{ bookingId: { $in: bookingIds } }] : []),
+    ...(modificationIds.length ? [{ modificationId: { $in: modificationIds } }] : []),
   ];
-  const roomUnitClauses = [
-    ...(hotelIds.length ? [{ hotelId: { $in: hotelIds } }] : []),
-    ...(roomTypeIds.length ? [{ roomTypeId: { $in: roomTypeIds } }] : []),
-  ];
-  if (roomUnitClauses.length) parentDeletes.push(RoomUnit.deleteMany({ $or: roomUnitClauses }));
-  await Promise.all(parentDeletes);
+  if (refundRefs.length) {
+    const refundIds = await collectExactIds(RefundOperation, { $or: refundRefs }, {
+      references: [{ field: 'bookingId', Model: Booking }, { field: 'modificationId', Model: BookingModification }],
+    });
+    await deleteExactIds(RefundOperation, refundIds);
+  }
+  if (trackedWebhookEventIds.size) {
+    const webhookIds = await collectExactIds(WebhookEvent, { eventId: { $in: [...trackedWebhookEventIds] } }, {
+      runKeyFields: ['eventId'],
+    });
+    await deleteExactIds(WebhookEvent, webhookIds);
+  }
+
+  for (const Model of [RoomUnitBookingDay, RoomUnitBlock, WebhookEvent, RefundOperation, BookingModification, Booking, RoomUnit, RoomType, Hotel, User]) {
+    await deleteExactIds(Model, idsFor(Model));
+  }
+  clearOwnership();
+  trackedWebhookEventIds.clear();
 };
 
 const date = (value) => parseDateOnlyToUTC(value);
 const dateKey = (value) => new Date(value).toISOString().slice(0, 10);
-const key = () => `phase3-key-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const key = () => `${TEST_RUN}-key-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const tokenFor = (user) => jwt.sign({ id: String(user._id) }, process.env.JWT_SECRET, { expiresIn: '15m' });
 const signPayment = (orderId, paymentId) =>
   crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET).update(`${orderId}|${paymentId}`).digest('hex');
@@ -223,9 +231,8 @@ const installFakeRazorpay = ({ paymentAmountPaise = 10000, currency = 'INR', pay
 };
 
 const createFixture = async ({ rooms = ['101'], deluxeRooms = ['201'], price = 1000, deluxePrice = 1500, partnerHotel = true } = {}) => {
-  const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const partner = await User.create({
-    __phase3: TEST_RUN,
+  const suffix = `${TEST_RUN}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const partner = await createOwned(User, {
     name: `P3 Partner ${suffix}`,
     email: `partner-${suffix}@phase3.test`,
     phone: `9${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
@@ -233,8 +240,7 @@ const createFixture = async ({ rooms = ['101'], deluxeRooms = ['201'], price = 1
     role: 'partner',
     partnerStatus: 'approved',
   });
-  const otherPartner = await User.create({
-    __phase3: TEST_RUN,
+  const otherPartner = await createOwned(User, {
     name: `P3 Other Partner ${suffix}`,
     email: `other-partner-${suffix}@phase3.test`,
     phone: `6${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
@@ -242,32 +248,28 @@ const createFixture = async ({ rooms = ['101'], deluxeRooms = ['201'], price = 1
     role: 'partner',
     partnerStatus: 'approved',
   });
-  const customer = await User.create({
-    __phase3: TEST_RUN,
+  const customer = await createOwned(User, {
     name: `P3 Customer ${suffix}`,
     email: `customer-${suffix}@phase3.test`,
     phone: `8${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
     password: 'not-used',
     role: 'user',
   });
-  const otherCustomer = await User.create({
-    __phase3: TEST_RUN,
+  const otherCustomer = await createOwned(User, {
     name: `P3 Other Customer ${suffix}`,
     email: `other-customer-${suffix}@phase3.test`,
     phone: `7${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
     password: 'not-used',
     role: 'user',
   });
-  const admin = await User.create({
-    __phase3: TEST_RUN,
+  const admin = await createOwned(User, {
     name: `P3 Admin ${suffix}`,
     email: `admin-${suffix}@phase3.test`,
     phone: `5${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
     password: 'not-used',
     role: 'admin',
   });
-  const hotel = await Hotel.create({
-    __phase3: TEST_RUN,
+  const hotel = await createOwned(Hotel, {
     name: `P3 Hotel ${suffix}`,
     location: 'Vrindavan',
     googleMapLink: 'https://maps.example.test/p3',
@@ -282,8 +284,7 @@ const createFixture = async ({ rooms = ['101'], deluxeRooms = ['201'], price = 1
       partnerPhone: partner.phone,
     } : {}),
   });
-  const roomType = await RoomType.create({
-    __phase3: TEST_RUN,
+  const roomType = await createOwned(RoomType, {
     hotelId: hotel._id,
     partnerId: partnerHotel ? partner._id : undefined,
     name: `P3 Standard ${suffix}`,
@@ -293,8 +294,7 @@ const createFixture = async ({ rooms = ['101'], deluxeRooms = ['201'], price = 1
     petsAllowed: true,
     status: 'active',
   });
-  const deluxeRoomType = await RoomType.create({
-    __phase3: TEST_RUN,
+  const deluxeRoomType = await createOwned(RoomType, {
     hotelId: hotel._id,
     partnerId: partnerHotel ? partner._id : undefined,
     name: `P3 Deluxe ${suffix}`,
@@ -304,16 +304,14 @@ const createFixture = async ({ rooms = ['101'], deluxeRooms = ['201'], price = 1
     petsAllowed: true,
     status: 'active',
   });
-  const roomUnits = await RoomUnit.insertMany(rooms.map((number) => ({
-    __phase3: TEST_RUN,
+  const roomUnits = await createOwnedMany(RoomUnit, rooms.map((number) => ({
     hotelId: hotel._id,
     roomTypeId: roomType._id,
     partnerId: partnerHotel ? partner._id : undefined,
     number,
     status: 'available',
   })));
-  const deluxeUnits = await RoomUnit.insertMany(deluxeRooms.map((number) => ({
-    __phase3: TEST_RUN,
+  const deluxeUnits = await createOwnedMany(RoomUnit, deluxeRooms.map((number) => ({
     hotelId: hotel._id,
     roomTypeId: deluxeRoomType._id,
     partnerId: partnerHotel ? partner._id : undefined,
@@ -334,8 +332,7 @@ const newBooking = ({ fixture, checkIn = date('2026-10-10'), checkOut = date('20
     gender: 'male',
   }));
   return new Booking({
-    __phase3: TEST_RUN,
-    bookingId: `P3-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    bookingId: `${TEST_RUN}-booking-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     bookingType: 'room_type',
     service_billing_model: 'hotel_marketplace',
     itemId: String(roomType._id),
@@ -389,7 +386,7 @@ const reservePaid = async (fixture, options = {}) => {
   booking.roomNumbers = selectedUnits.map((unit) => unit.number);
   booking.roomUnitId = selectedUnits[0]._id;
   booking.roomNumber = selectedUnits[0].number;
-  await booking.save();
+  await saveOwned(Booking, booking);
   return booking;
 };
 
@@ -403,11 +400,8 @@ const dbTest = (name, fn) => test(name, async (t) => {
 
 test.before(async () => {
   try {
-    mustUseSafeTestDatabase();
-    await mongoose.connect(TEST_MONGO_URI, {
-      serverSelectionTimeoutMS: TEST_SERVER_SELECTION_TIMEOUT_MS,
-      connectTimeoutMS: TEST_CONNECT_TIMEOUT_MS,
-    });
+    validateTestTarget();
+    await mongoose.connect(TEST_MONGO_URI, TEST_CONNECT_OPTIONS);
     mustUseSafeTestDatabase();
     await Promise.all(collectionsToClean.map((Model) => Model.createIndexes()));
     await cleanup();
@@ -624,7 +618,7 @@ dbTest('insufficient inventory rejects modification and preserves original inven
   const fixture = await createFixture({ rooms: ['101'] });
   const booking = await reservePaid(fixture);
   const other = newBooking({ fixture, checkIn: date('2026-10-11'), checkOut: date('2026-10-12') });
-  await RoomUnitBookingDay.create({
+  await createOwned(RoomUnitBookingDay, {
     hotelId: fixture.hotel._id,
     roomTypeId: fixture.roomType._id,
     roomUnitId: fixture.roomUnits[0]._id,
@@ -648,7 +642,7 @@ dbTest('insufficient inventory rejects modification and preserves original inven
 dbTest('invalid date, room type, quantity, and occupancy are rejected', async () => {
   const fixture = await createFixture();
   const booking = await reservePaid(fixture);
-  const otherHotel = await Hotel.create({
+  const otherHotel = await createOwned(Hotel, {
     name: 'Other P3 Hotel',
     location: 'Vrindavan',
     googleMapLink: 'https://maps.example.test/other',
@@ -656,7 +650,7 @@ dbTest('invalid date, room type, quantity, and occupancy are rejected', async ()
     status: 'active',
     approvalStatus: 'approved',
   });
-  const otherRoomType = await RoomType.create({
+  const otherRoomType = await createOwned(RoomType, {
     hotelId: otherHotel._id,
     name: 'Other Room',
     pricePerNight: 1000,
@@ -815,10 +809,13 @@ dbTest('duplicate webhook applies modification once', async () => {
   try {
     const created = await createModification({ bookingId: booking._id, actor: fixture.customer, changes: { roomTypeId: String(fixture.deluxeRoomType._id) }, idempotencyKey: key() });
     const rawBody = JSON.stringify({
-      id: 'evt_phase3_duplicate',
+      id: `${TEST_RUN}-duplicate-webhook`,
       event: 'payment.captured',
       payload: { payment: { entity: { id: 'pay_phase3_webhook', order_id: created.modification.razorpayOrderId, status: 'captured' } } },
     });
+    const webhookEventId = `${TEST_RUN}-duplicate-webhook`;
+    trackedWebhookEventIds.add(webhookEventId);
+    registerRunKey(webhookEventId);
     await withServer(makeApp(), async (baseUrl) => {
       const postWebhook = () => fetch(`${baseUrl}/api/payments/razorpay/webhook`, {
         method: 'POST',
@@ -868,7 +865,7 @@ dbTest('invalid lifecycle state is rejected', async () => {
   const fixture = await createFixture();
   const booking = await reservePaid(fixture);
   await transitionBookingStatus(booking, 'checked_in', { actorRole: 'partner' });
-  await booking.save();
+  await saveOwned(Booking, booking);
   await assert.rejects(
     createModification({ bookingId: booking._id, actor: fixture.customer, changes: { adults: 1 }, idempotencyKey: key() }),
     /INVALID_BOOKING_STATE/

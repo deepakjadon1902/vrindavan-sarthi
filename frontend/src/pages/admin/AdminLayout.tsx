@@ -1,10 +1,10 @@
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import {
   LayoutDashboard, Hotel, BedDouble, Car, Map, ClipboardList,
   Users, LogOut, Menu, X, Handshake, Settings, CreditCard,
   Landmark, UserCheck, Activity, Network, CalendarDays, QrCode, Bell,
-  RotateCcw, TrendingUp, HelpCircle, FileText, ShieldAlert, ShieldCheck, Sliders,
+  RotateCcw, TrendingUp, HelpCircle, FileText, ShieldAlert, ShieldCheck, Sliders, UserRoundX,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -13,6 +13,7 @@ import { APP_LOGO_URL } from '@/lib/brand';
 import { getSessionCache, setSessionCache } from '@/lib/panelCache';
 import BookingAlarmManager from '@/components/notifications/BookingAlarmManager';
 import AndroidApkDownloadPrompt from '@/components/AndroidApkDownloadPrompt';
+import { hasAdminPermission, hasAnyAdminPermission } from '@/lib/adminPermissions';
 
 const sidebarLinks = [
   { name: 'Dashboard', path: '/admin', icon: LayoutDashboard },
@@ -36,11 +37,13 @@ const sidebarLinks = [
   { name: 'Scan & Check-in', path: '/admin/scan', icon: QrCode },
   { name: 'Payments', path: '/admin/payments', icon: CreditCard },
   { name: 'Partner Payouts', path: '/admin/partner-payouts', icon: Landmark },
+  { name: 'Bank Verification', path: '/admin/bank-verification', icon: ShieldCheck },
   { name: 'Operations', path: '/admin/operations', icon: Activity },
   { name: 'Channel Manager', path: '/admin/channel-manager', icon: Network },
   { name: 'Products', path: '/admin/products', icon: ClipboardList },
   { name: 'Orders', path: '/admin/orders', icon: ClipboardList },
   { name: 'Users', path: '/admin/users', icon: Users },
+  { name: 'Account Deletion', path: '/admin/account-deletion-requests', icon: UserRoundX },
   { name: 'Settings', path: '/admin/settings', icon: Settings },
 ];
 
@@ -51,9 +54,23 @@ const AdminLayout = () => {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
+  const scopedFinanceRoles = ['finance_viewer', 'refund_operator', 'refund_approver', 'reconciliation_admin', 'settlement_admin', 'bank_verifier'];
+  const deletionScoped = user?.adminRole === 'data_protection_officer';
+  const financeScoped = scopedFinanceRoles.includes(user?.adminRole || '');
+  const visibleSidebarLinks = sidebarLinks.filter((link) => {
+    if (deletionScoped) return link.path === '/admin/account-deletion-requests';
+    if (link.path === '/admin/account-deletion-requests') return hasAnyAdminPermission(user?.adminRole, ['manage_users', 'view_account_deletion_requests']);
+    if (link.path === '/admin/payments' || link.path === '/admin/revenue' || link.path === '/admin/reports') return hasAdminPermission(user?.adminRole, 'view_finance');
+    if (link.path === '/admin/partner-payouts') return hasAdminPermission(user?.adminRole, 'view_finance') && hasAdminPermission(user?.adminRole, 'view_partner_bank_details');
+    if (link.path === '/admin/bank-verification') return hasAdminPermission(user?.adminRole, 'view_partner_bank_details');
+    if (link.path === '/admin/cancellations') return hasAdminPermission(user?.adminRole, 'view_refunds');
+    if (link.path === '/admin/operations') return !financeScoped || hasAnyAdminPermission(user?.adminRole, ['view_reconciliation', 'view_refunds']);
+    if (financeScoped) return link.path === '/admin';
+    return true;
+  });
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !hasAdminPermission(user?.adminRole, 'manage_partners')) return;
     const run = async () => {
       try {
         const cached = getSessionCache<number>('vvs_admin_partner_pending_count', 30_000);
@@ -73,7 +90,11 @@ const AdminLayout = () => {
       }
     };
     void run();
-  }, [token]);
+  }, [token, user?.adminRole]);
+
+  if (deletionScoped && location.pathname !== '/admin/account-deletion-requests') {
+    return <Navigate to="/admin/account-deletion-requests" replace />;
+  }
 
   const handleLogout = () => {
     logout();
@@ -95,7 +116,7 @@ const AdminLayout = () => {
         </div>
 
         <nav className="flex-1 py-4 overflow-y-auto">
-          {sidebarLinks.map((link) => {
+          {visibleSidebarLinks.map((link) => {
             const isActive = location.pathname === link.path;
             const isPartnerReq = link.path === '/admin/partner-requests';
             return (
@@ -152,7 +173,7 @@ const AdminLayout = () => {
             {sidebarLinks.find((l) => l.path === location.pathname)?.name || 'Admin'}
           </h1>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <BookingAlarmManager token={token} user={user} enabled={user?.role === 'admin'} viewPath="/admin/bookings" />
+            <BookingAlarmManager token={token} user={user} enabled={user?.role === 'admin' && !deletionScoped} viewPath="/admin/bookings" />
             <a
               href="/?adminView=1"
               target="_blank"

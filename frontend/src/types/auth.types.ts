@@ -11,6 +11,7 @@ export interface User {
   };
   avatar?: string;
   role: 'user' | 'admin' | 'partner';
+  adminRole?: string;
   // Partner-specific fields
   businessName?: string;
   gstNumber?: string;
@@ -22,20 +23,20 @@ export interface User {
   profileDisplayName?: string;
   profileBio?: string;
   profilePicture?: string;
-  partnerStatus?: 'pending' | 'approved' | 'rejected';
+  partnerStatus?: 'pending' | 'approved' | 'rejected' | 'correction_required';
   partnerDocuments?: PartnerDocument[];
   hasPassword?: boolean;
   createdAt: string;
 }
 
 export interface PartnerDocument {
+  id?: string;
   name?: string;
   type?: 'aadhar_card' | 'gstin_registration' | 'property_registry_document' | 'business_license' | 'pan_card' | 'other';
   mimeType?: string;
   originalName?: string;
   sizeBytes?: number;
-  storage?: 'cloudinary' | 'local' | 'external';
-  url?: string;
+  storage?: 'cloudinary_private' | 'cloudinary' | 'local' | 'external';
   uploadedAt?: string;
 }
 

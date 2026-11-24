@@ -3,6 +3,7 @@ import { Activity, AlertTriangle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, withAuth } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
+import { hasAdminPermission, type AdminPermission } from '@/lib/adminPermissions';
 
 type OpsSummary = {
   bookings?: { pending?: number; expiredCandidates?: number };
@@ -10,9 +11,9 @@ type OpsSummary = {
   queues?: { queues?: Array<{ queueName: string; available: boolean; counts?: Record<string, number>; paused?: boolean; error?: string }> };
 };
 
-const sections = [
-  { key: 'payment-reconciliations', label: 'Payment Reconciliation', retry: true },
-  { key: 'refunds', label: 'Refunds', retry: true },
+const sections: Array<{ key: string; label: string; retry: boolean; viewPermission?: AdminPermission; actionPermission?: AdminPermission }> = [
+  { key: 'payment-reconciliations', label: 'Payment Reconciliation', retry: true, viewPermission: 'view_reconciliation', actionPermission: 'manage_reconciliation' },
+  { key: 'refunds', label: 'Refunds', retry: true, viewPermission: 'view_refunds', actionPermission: 'approve_refunds' },
   { key: 'webhooks', label: 'Webhooks', retry: true },
   { key: 'notifications', label: 'Notifications', retry: true },
   { key: 'channel-sync', label: 'Channel Sync', retry: true },
@@ -29,9 +30,16 @@ const statusParam: Record<string, string> = {
 
 const AdminOperations = () => {
   const token = useAuthStore((s) => s.token);
+  const adminRole = useAuthStore((s) => s.user?.adminRole);
+  const financeScopedRoles = ['finance_viewer', 'refund_operator', 'refund_approver', 'reconciliation_admin', 'settlement_admin', 'bank_verifier'];
+  const financeScoped = financeScopedRoles.includes(adminRole || '');
+  const visibleSections = sections.filter((section) => {
+    if (section.viewPermission && !hasAdminPermission(adminRole, section.viewPermission)) return false;
+    return Boolean(section.viewPermission) || !financeScoped;
+  });
   const [summary, setSummary] = useState<OpsSummary | null>(null);
   const [health, setHealth] = useState<any>(null);
-  const [active, setActive] = useState('payment-reconciliations');
+  const [active, setActive] = useState(visibleSections[0]?.key || '');
   const [records, setRecords] = useState<any[]>([]);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState<any>(null);
@@ -39,6 +47,10 @@ const AdminOperations = () => {
   const [actionId, setActionId] = useState('');
 
   const auth = useMemo(() => withAuth(token), [token]);
+
+  useEffect(() => {
+    if (!visibleSections.some((section) => section.key === active) && visibleSections[0]) setActive(visibleSections[0].key);
+  }, [active, visibleSections]);
 
   const loadSummary = useCallback(async () => {
     if (!token) return;
@@ -51,7 +63,7 @@ const AdminOperations = () => {
   }, [auth, token]);
 
   const loadRecords = useCallback(async (nextPage = 1) => {
-    if (!token) return;
+    if (!token || !active) return;
     setLoading(true);
     try {
       const params: any = { page: nextPage, limit: 10 };
@@ -90,6 +102,10 @@ const AdminOperations = () => {
       setActionId('');
     }
   };
+
+  if (!visibleSections.length) {
+    return <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">You do not have permission to view operational records.</div>;
+  }
 
   const actionRequired = summary?.actionRequired || {};
   const queueRows = summary?.queues?.queues || [];
@@ -168,7 +184,7 @@ const AdminOperations = () => {
 
       <section className="rounded-lg border bg-card">
         <div className="flex flex-wrap gap-2 border-b p-3">
-          {sections.map((section) => (
+          {visibleSections.map((section) => (
             <button
               key={section.key}
               onClick={() => setActive(section.key)}
@@ -197,6 +213,7 @@ const AdminOperations = () => {
                       {(record.lastError || record.failureReason) && <p className="mt-1 text-destructive">{record.lastError || record.failureReason}</p>}
                     </div>
                     {sections.find((section) => section.key === active)?.retry && (
+                      (!sections.find((section) => section.key === active)?.actionPermission || hasAdminPermission(adminRole, sections.find((section) => section.key === active)?.actionPermission as AdminPermission)) && (
                       <button
                         disabled={actionId === record._id}
                         onClick={() => retryRecord(record)}
@@ -204,6 +221,7 @@ const AdminOperations = () => {
                       >
                         {actionId === record._id ? 'Retrying...' : 'Retry'}
                       </button>
+                      )
                     )}
                   </div>
                 </div>

@@ -1,4 +1,5 @@
 const cloudinary = require('cloudinary').v2;
+const crypto = require('crypto');
 
 let configured = false;
 let enabled = false;
@@ -47,6 +48,63 @@ const uploadDataUri = async (dataUri, opts = {}) => {
   return res?.secure_url || res?.url || null;
 };
 
+const uploadPrivateDataUri = async (dataUri, opts = {}) => {
+  configureIfNeeded();
+  if (!enabled) {
+    const error = new Error('Private document storage is not configured');
+    error.code = 'PRIVATE_STORAGE_UNAVAILABLE';
+    throw error;
+  }
+
+  const uploadOpts = {
+    folder: String(opts.folder || 'vrindavan-sarthi/partner-documents').trim(),
+    resource_type: opts.resourceType || 'raw',
+    type: 'authenticated',
+    overwrite: false,
+    unique_filename: true,
+    public_id: String(opts.publicId || `kyc-${crypto.randomUUID()}`),
+  };
+  if (Array.isArray(opts.tags) && opts.tags.length) uploadOpts.tags = opts.tags;
+
+  const result = await cloudinary.uploader.upload(String(dataUri), uploadOpts);
+  return {
+    publicId: result?.public_id || '',
+    resourceType: result?.resource_type || uploadOpts.resource_type,
+    format: result?.format || '',
+  };
+};
+
+const createPrivateDownloadUrl = ({ publicId, format, resourceType, expiresInSeconds = 90, now = Date.now() }) => {
+  configureIfNeeded();
+  if (!enabled) throw new Error('Private document storage is not configured');
+  if (!publicId || !format || !['image', 'raw', 'video'].includes(resourceType)) {
+    throw new Error('Private document reference is incomplete');
+  }
+  const ttl = Math.min(300, Math.max(30, Number(expiresInSeconds) || 90));
+  return cloudinary.utils.private_download_url(String(publicId), String(format), {
+    resource_type: resourceType,
+    type: 'authenticated',
+    expires_at: Math.floor(Number(now) / 1000) + ttl,
+  });
+};
+
+const deleteCloudinaryAsset = async ({ publicId, resourceType, deliveryType = 'authenticated' }) => {
+  configureIfNeeded();
+  if (!enabled) throw new Error('Private document storage is not configured');
+  if (!publicId || !['image', 'raw', 'video'].includes(resourceType) || !['authenticated', 'upload'].includes(deliveryType)) {
+    throw new Error('Document storage reference is invalid');
+  }
+  const result = await cloudinary.uploader.destroy(String(publicId), {
+    resource_type: resourceType,
+    type: deliveryType,
+    invalidate: true,
+  });
+  if (result?.result !== 'ok' && result?.result !== 'not found') {
+    throw new Error('Cloudinary did not confirm document deletion');
+  }
+  return { deleted: result.result === 'ok', alreadyAbsent: result.result === 'not found' };
+};
+
 const dataUriFromBuffer = (buf, mime) => {
   const contentType = String(mime || 'image/png');
   const b64 = Buffer.isBuffer(buf) ? buf.toString('base64') : Buffer.from(buf || '').toString('base64');
@@ -56,6 +114,9 @@ const dataUriFromBuffer = (buf, mime) => {
 module.exports = {
   isCloudinaryEnabled,
   uploadDataUri,
+  uploadPrivateDataUri,
+  createPrivateDownloadUrl,
+  deleteCloudinaryAsset,
   dataUriFromBuffer,
   getDefaultFolder,
 };
