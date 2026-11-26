@@ -63,6 +63,7 @@ const staticPages = [
   { loc: '/shop', changefreq: 'daily', priority: '0.8' },
   { loc: '/about', changefreq: 'monthly', priority: '0.6' },
   { loc: '/contact', changefreq: 'monthly', priority: '0.6' },
+  { loc: '/careers', changefreq: 'weekly', priority: '0.6' },
   { loc: '/terms', changefreq: 'yearly', priority: '0.3' },
   { loc: '/privacy', changefreq: 'yearly', priority: '0.3' },
 ];

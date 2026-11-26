@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Hotel, BedDouble, Car, Map, ClipboardList,
   Users, LogOut, Menu, X, Handshake, Settings, CreditCard,
   Landmark, UserCheck, Activity, Network, CalendarDays, QrCode, Bell,
-  RotateCcw, TrendingUp, HelpCircle, FileText, ShieldAlert, ShieldCheck, Sliders, UserRoundX,
+  RotateCcw, TrendingUp, HelpCircle, FileText, ShieldAlert, ShieldCheck, Sliders, UserRoundX, BriefcaseBusiness,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -43,12 +43,13 @@ const sidebarLinks = [
   { name: 'Products', path: '/admin/products', icon: ClipboardList },
   { name: 'Orders', path: '/admin/orders', icon: ClipboardList },
   { name: 'Users', path: '/admin/users', icon: Users },
+  { name: 'Careers', path: '/admin/careers', icon: BriefcaseBusiness },
   { name: 'Account Deletion', path: '/admin/account-deletion-requests', icon: UserRoundX },
   { name: 'Settings', path: '/admin/settings', icon: Settings },
 ];
 
 const AdminLayout = () => {
-  const { user, token, logout } = useAuthStore();
+  const { user, token, logout, refreshMe } = useAuthStore();
   const settings = useSettingsStore((s) => s.settings);
   const location = useLocation();
   const navigate = useNavigate();
@@ -57,8 +58,12 @@ const AdminLayout = () => {
   const scopedFinanceRoles = ['finance_viewer', 'refund_operator', 'refund_approver', 'reconciliation_admin', 'settlement_admin', 'bank_verifier'];
   const deletionScoped = user?.adminRole === 'data_protection_officer';
   const financeScoped = scopedFinanceRoles.includes(user?.adminRole || '');
+  const currentLink = sidebarLinks.find((link) => link.path === location.pathname || (
+    link.path !== '/admin' && location.pathname.startsWith(`${link.path}/`)
+  ));
   const visibleSidebarLinks = sidebarLinks.filter((link) => {
     if (deletionScoped) return link.path === '/admin/account-deletion-requests';
+    if (link.path === '/admin/careers') return hasAdminPermission(user?.adminRole, 'manage_careers');
     if (link.path === '/admin/account-deletion-requests') return hasAnyAdminPermission(user?.adminRole, ['manage_users', 'view_account_deletion_requests']);
     if (link.path === '/admin/payments' || link.path === '/admin/revenue' || link.path === '/admin/reports') return hasAdminPermission(user?.adminRole, 'view_finance');
     if (link.path === '/admin/partner-payouts') return hasAdminPermission(user?.adminRole, 'view_finance') && hasAdminPermission(user?.adminRole, 'view_partner_bank_details');
@@ -68,6 +73,10 @@ const AdminLayout = () => {
     if (financeScoped) return link.path === '/admin';
     return true;
   });
+
+  useEffect(() => {
+    if (token && user?.role === 'admin' && !user.adminRole) void refreshMe();
+  }, [token, user?.role, user?.adminRole, refreshMe]);
 
   useEffect(() => {
     if (!token || !hasAdminPermission(user?.adminRole, 'manage_partners')) return;
@@ -117,7 +126,7 @@ const AdminLayout = () => {
 
         <nav className="flex-1 py-4 overflow-y-auto">
           {visibleSidebarLinks.map((link) => {
-            const isActive = location.pathname === link.path;
+            const isActive = currentLink === link;
             const isPartnerReq = link.path === '/admin/partner-requests';
             return (
               <Link
@@ -170,7 +179,7 @@ const AdminLayout = () => {
             {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
           <h1 className="min-w-0 flex-1 truncate font-heading text-lg font-semibold text-white sm:text-2xl">
-            {sidebarLinks.find((l) => l.path === location.pathname)?.name || 'Admin'}
+            {currentLink?.name || 'Admin'}
           </h1>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <BookingAlarmManager token={token} user={user} enabled={user?.role === 'admin' && !deletionScoped} viewPath="/admin/bookings" />

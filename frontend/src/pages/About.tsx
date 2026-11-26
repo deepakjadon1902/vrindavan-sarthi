@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Clock, MapPin, Phone, ShieldCheck, Users } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, ExternalLink, Globe2, Mail, MapPin, Phone, ShieldCheck, UserRound, Users } from 'lucide-react';
 import templeImg from '@/assets/images/temple-about.jpg';
 import heroImg from '@/assets/images/hero-vrindavan.jpg';
 
@@ -15,6 +15,29 @@ const stats = [
   ['50+', 'Braj temple routes'],
   ['24x7', 'Support intent'],
   ['1 place', 'Stays, cabs, tours'],
+];
+
+const teamMembers = [
+  {
+    name: 'Shree Sanjay Sharma',
+    role: 'Founder',
+    intro: 'Provides the vision, stewardship, and long-term direction that guide Vrindavan Sarthi’s service standards and relationship with the Braj community.',
+  },
+  {
+    name: 'Mr Manoj Sen',
+    role: 'Co-founder & Management',
+    photo: '/photos/manoj.jpg',
+    photoAlt: 'Mr Manoj Sen, Co-founder and Management at Vrindavan Sarthi',
+    intro: 'Supports business management, operational planning, and the disciplined delivery of dependable travel and pilgrimage services.',
+  },
+  {
+    name: 'Deepak Jadon',
+    role: 'Developer & Designer',
+    photo: '/photos/deepak.png',
+    photoAlt: 'Deepak Jadon, Developer and Designer at Vrindavan Sarthi',
+    intro: 'Designed and developed this application, bringing together the customer experience, booking workflows, administrative tools, and visual system.',
+    contact: true,
+  },
 ];
 
 const About = () => {
@@ -66,6 +89,52 @@ const About = () => {
               ))}
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="bg-background py-10 lg:py-14" aria-labelledby="leadership-heading">
+        <div className="container mx-auto px-4">
+          <div className="max-w-2xl">
+            <p className="font-body text-xs font-bold uppercase tracking-[0.2em] text-brand-crimson">The People Behind Vrindavan Sarthi</p>
+            <h2 id="leadership-heading" className="mt-3 font-heading text-3xl font-bold text-foreground sm:text-4xl">Leadership, management, and product craft.</h2>
+            <p className="mt-4 font-body text-sm leading-7 text-muted-foreground">
+              Our team combines local service leadership with thoughtful operations and dependable technology to make every Braj journey easier to plan.
+            </p>
+          </div>
+          <div className="mx-auto mt-8 grid max-w-5xl gap-4 md:grid-cols-3">
+            {teamMembers.map((member) => (
+              <article key={member.name} className="flex h-full flex-col rounded-xl border border-border bg-card p-5 shadow-sm">
+                <div className="mb-5 flex h-36 items-center justify-center">
+                  {member.photo ? (
+                    <img src={member.photo} alt={member.photoAlt} width={160} height={160} loading="lazy" decoding="async" className="h-36 w-36 rounded-2xl border border-border object-contain bg-brand-gold/10 shadow-sm" />
+                  ) : (
+                    <div className="flex size-36 items-center justify-center rounded-2xl border border-border bg-brand-gold/10 text-brand-crimson shadow-sm">
+                      <UserRound size={42} strokeWidth={1.5} aria-hidden="true" />
+                    </div>
+                  )}
+                </div>
+                <h3 className="mt-5 font-heading text-xl font-bold text-foreground">{member.name}</h3>
+                <p className="mt-1 font-body text-sm font-semibold text-brand-crimson">{member.role}</p>
+                <p className="mt-4 font-body text-sm leading-6 text-muted-foreground">{member.intro}</p>
+                {member.contact && (
+                  <address className="mt-5 space-y-2 border-t border-border pt-4 not-italic font-body text-sm">
+                    <a href="tel:+919149370081" className="flex items-center gap-2 text-foreground transition-colors hover:text-brand-crimson">
+                      <Phone size={15} aria-hidden="true" /> <span>+91 91493 70081</span>
+                    </a>
+                    <a href="mailto:deepakjadon1907@gmail.com" className="flex items-center gap-2 break-all text-foreground transition-colors hover:text-brand-crimson">
+                      <Mail size={15} aria-hidden="true" /> <span>deepakjadon1907@gmail.com</span>
+                    </a>
+                    <a href="https://djportfoli0.netlify.app" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 break-all text-foreground transition-colors hover:text-brand-crimson">
+                      <Globe2 size={15} aria-hidden="true" /> <span>djportfoli0.netlify.app</span> <ExternalLink size={13} aria-hidden="true" />
+                    </a>
+                  </address>
+                )}
+              </article>
+            ))}
+          </div>
+          <p className="mt-6 max-w-4xl font-body text-xs leading-5 text-muted-foreground">
+            Team information is provided for legitimate business identification and communication purposes. Role descriptions are informational and reflect operational responsibilities; they do not independently create a partnership, agency, employment relationship, or authority to bind the company beyond applicable written authorization.
+          </p>
         </div>
       </section>
 

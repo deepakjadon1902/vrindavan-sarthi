@@ -63,6 +63,17 @@ test('admin-only payment and payout controls remain admin scoped', () => {
   assert.match(partnerRoutes, /router\.put\('\/payouts\/:partnerId\/settled',\s*protect,\s*authorizeAdminExplicit\('manage_settlements'\)/);
 });
 
+test('order router registers cancellation, status, and tracking with financial response filtering', () => {
+  const orderRoutes = require('../routes/order.routes');
+  const { filterAdminFinancialResponse } = require('../utils/adminFinanceResponse');
+
+  for (const path of ['/:id/cancel', '/:id/status', '/:id/tracking']) {
+    const route = orderRoutes.stack.find((layer) => layer.route?.path === path && layer.route.methods.put)?.route;
+    assert.ok(route, `Missing PUT ${path}`);
+    assert.ok(route.stack.some((layer) => layer.handle === filterAdminFinancialResponse), `Missing financial response filter on PUT ${path}`);
+  }
+});
+
 test('generic booking status cannot bypass the audited no-show workflow and settlement permission', () => {
   const bookingRoutes = readBackendFile('routes', 'booking.routes.js');
   assert.match(bookingRoutes, /const requireBookingStatusPermission = \(req, res, next\)[\s\S]*requestedStatus === 'settled' \? 'manage_settlements' : 'manage_bookings'/);

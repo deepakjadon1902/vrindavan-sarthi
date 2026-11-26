@@ -23,6 +23,8 @@ const AuditLog = require('../models/AuditLog');
 const EmailOtp = require('../models/EmailOtp');
 const User = require('../models/User');
 const OAuthTransaction = require('../models/OAuthTransaction');
+const CareerJob = require('../models/CareerJob');
+const CareerApplication = require('../models/CareerApplication');
 const mongoose = require('mongoose');
 
 const ensureIndexesOnce = (() => {
@@ -33,7 +35,7 @@ const ensureIndexesOnce = (() => {
     if (mongoose.connection.readyState !== 1) return;
     started = true;
 
-    const models = [Hotel, RoomType, RoomUnit, RoomUnitBookingDay, Booking, Cab, Tour, Order, Product, WebhookEvent, RefundOperation, PaymentReconciliation, NotificationDelivery, RatePlan, RateCalendar, ChannelMapping, ChannelSyncOperation, ChannelInboundEvent, ExternalReservation, ChannelConnection, ChannelReconciliation, AuditLog, EmailOtp];
+    const models = [Hotel, RoomType, RoomUnit, RoomUnitBookingDay, Booking, Cab, Tour, Order, Product, WebhookEvent, RefundOperation, PaymentReconciliation, NotificationDelivery, RatePlan, RateCalendar, ChannelMapping, ChannelSyncOperation, ChannelInboundEvent, ExternalReservation, ChannelConnection, ChannelReconciliation, AuditLog, EmailOtp, CareerJob, CareerApplication];
 
     for (const Model of models) {
       try {

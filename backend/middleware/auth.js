@@ -82,6 +82,7 @@ const ADMIN_ROLE_PERMISSIONS = {
     'manage_admins',
     'manage_properties',
     'manage_partners',
+    'manage_careers',
     'manage_bookings',
     'manage_finance',
     'manage_refunds',
@@ -108,6 +109,7 @@ const ADMIN_ROLE_PERMISSIONS = {
   operations_admin: [
     'manage_properties',
     'manage_partners',
+    'manage_careers',
     'manage_bookings',
     'view_reports',
     'view_bookings',

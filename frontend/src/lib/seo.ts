@@ -432,6 +432,7 @@ export const indexablePublicPaths = new Set([
   '/track-order',
   '/about',
   '/contact',
+  '/careers',
   '/terms',
   '/privacy',
   '/cancellation-policy',
@@ -472,6 +473,9 @@ export const getRouteMeta = (pathname: string) => {
   }
   if (path.startsWith('/shop/')) {
     return { title: 'Braj Product Details', description: 'View product details, price, availability, and ordering options from the Vrindavan Sarthi shop.' };
+  }
+  if (path.startsWith('/careers/job/') || path.startsWith('/careers/jobs/') || /^\/careers\/[^/]+$/.test(path)) {
+    return { title: 'Career Opportunity | Vrindavan Sarthi', description: 'View this open role at Vrindavan Sarthi, review the responsibilities and requirements, and submit your resume securely.' };
   }
   if (path.startsWith('/bookings/')) {
     return { title: 'Booking Details | Reservation & Payment Status', description: 'View your booking summary, customer details, payment status, cancellation status, and travel reservation information.' };

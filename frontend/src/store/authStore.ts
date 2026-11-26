@@ -76,6 +76,7 @@ const mapUser = (u: unknown): User => {
     },
     avatar: getString(obj, 'avatar') || undefined,
     role: normalizedRole,
+    adminRole: normalizedRole === 'admin' ? getString(obj, 'adminRole') || undefined : undefined,
     businessName: getString(obj, 'businessName') || undefined,
     gstNumber: getString(obj, 'gstNumber') || undefined,
     businessType: getString(obj, 'businessType') || undefined,

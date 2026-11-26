@@ -17,7 +17,9 @@ const RouteSEO = () => {
   const location = useLocation();
   const path = normalizePathname(location.pathname);
   const meta = getRouteMeta(path);
-  const noindex = isNoIndexPath(path) || !indexablePublicPaths.has(path) && !/^\/(hotels|room-types|cabs|tours|shop)\/[^/]+$/.test(path);
+  const isPublicDetailPath = /^\/(hotels|room-types|cabs|tours|shop|careers)\/[^/]+$/.test(path)
+    || /^\/careers\/(job|jobs)\/[^/]+$/.test(path);
+  const noindex = isNoIndexPath(path) || !indexablePublicPaths.has(path) && !isPublicDetailPath;
 
   return (
     <SEO

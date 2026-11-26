@@ -317,7 +317,7 @@ router.put('/:id/reject', protect, authorizeAdminExplicit('approve_payments'), f
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.put('/:id/cancel', protect, requirePermissionForAdmin('approve_refunds'), filterAdminFinanceResponse, async (req, res) => {
+router.put('/:id/cancel', protect, requirePermissionForAdmin('approve_refunds'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const reason = clean(req.body?.reason || req.body?.cancellationReason);
     const cancellationDetails = clean(req.body?.details || req.body?.cancellationDetails);
@@ -362,7 +362,7 @@ router.put('/:id/cancel', protect, requirePermissionForAdmin('approve_refunds'),
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.put('/:id/status', protect, authorizeAdminExplicit('manage_bookings'), filterAdminFinanceResponse, async (req, res) => {
+router.put('/:id/status', protect, authorizeAdminExplicit('manage_bookings'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ success: false, message: 'Not found' });
@@ -372,7 +372,7 @@ router.put('/:id/status', protect, authorizeAdminExplicit('manage_bookings'), fi
   } catch (err) { res.status(err.statusCode || 500).json({ success: false, message: err.message }); }
 });
 
-router.put('/:id/tracking', protect, authorizeAdminExplicit('manage_bookings'), filterAdminFinanceResponse, async (req, res) => {
+router.put('/:id/tracking', protect, authorizeAdminExplicit('manage_bookings'), filterAdminFinancialResponse, async (req, res) => {
   try {
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ success: false, message: 'Not found' });

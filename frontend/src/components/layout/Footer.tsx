@@ -22,6 +22,7 @@ const Footer = () => {
     ],
     support: [
       { name: 'About Vrindavan Sarthi', path: '/about' },
+      { name: 'Careers', path: '/careers' },
       { name: 'Contact & 24/7 Helpline', path: '/contact' },
       { name: 'Pilgrim Help Desk', path: '/contact' },
       { name: 'Login / Register', path: '/login' },

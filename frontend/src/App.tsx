@@ -29,6 +29,7 @@ const Shop = lazy(() => import("@/pages/Shop"));
 const ProductDetail = lazy(() => import("@/pages/ProductDetail"));
 const About = lazy(() => import("@/pages/About"));
 const Contact = lazy(() => import("@/pages/Contact"));
+const Careers = lazy(() => import("@/pages/Careers"));
 const Terms = lazy(() => import("@/pages/Terms"));
 const Privacy = lazy(() => import("@/pages/Privacy"));
 const DeleteAccount = lazy(() => import("@/pages/DeleteAccount"));
@@ -66,6 +67,8 @@ const ManagePartners = lazy(() => import("@/pages/admin/ManagePartners"));
 const ManageProducts = lazy(() => import("@/pages/admin/ManageProducts"));
 const AdminOrders = lazy(() => import("@/pages/admin/AdminOrders"));
 const ManageUsers = lazy(() => import("@/pages/admin/ManageUsers"));
+const AdminCareers = lazy(() => import("@/pages/admin/AdminCareers"));
+const AdminCareerApplications = lazy(() => import("@/pages/admin/AdminCareerApplications"));
 const AdminAccountDeletionRequests = lazy(() => import("@/pages/admin/AdminAccountDeletionRequests"));
 const ManagePartnerRequests = lazy(() => import("@/pages/admin/ManagePartnerRequests"));
 const AdminNotifications = lazy(() => import("@/pages/admin/AdminNotifications"));
@@ -98,6 +101,7 @@ const queryClient = new QueryClient();
 const PublicLayout = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated, user } = useAuthStore();
   const location = useLocation();
+  const isCareerPath = location.pathname === "/careers" || location.pathname.startsWith("/careers/");
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -124,7 +128,10 @@ const PublicLayout = ({ children }: { children: React.ReactNode }) => {
     return <Navigate to="/partner" replace />;
   }
 
-  if (isAuthenticated && user?.role === "admin" && !allowAdminView) {
+  // Admins can open the public careers site from the admin panel. Keeping this
+  // exception path-based makes the link shareable without an admin-only query
+  // string and prevents the public page from bouncing back to /admin.
+  if (isAuthenticated && user?.role === "admin" && !allowAdminView && !isCareerPath) {
     return <Navigate to="/admin" replace />;
   }
 
@@ -178,6 +185,11 @@ const App = () => {
               <Route path="/track-order" element={<FeatureRoute enabled={trackOrderEnabled}><PublicLayout><TrackOrder /></PublicLayout></FeatureRoute>} />
               <Route path="/about" element={<PublicLayout><About /></PublicLayout>} />
               <Route path="/contact" element={<PublicLayout><Contact /></PublicLayout>} />
+              <Route path="/careers" element={<PublicLayout><Careers /></PublicLayout>} />
+              <Route path="/careers/job/:jobId" element={<PublicLayout><Careers /></PublicLayout>} />
+              <Route path="/careers/jobs/:jobId" element={<PublicLayout><Careers /></PublicLayout>} />
+              {/* Legacy detail links remain valid while the canonical URL is /careers/job/:jobId. */}
+              <Route path="/careers/:jobId" element={<PublicLayout><Careers /></PublicLayout>} />
               <Route path="/terms" element={<PublicLayout><Terms /></PublicLayout>} />
               <Route path="/privacy" element={<PublicLayout><Privacy /></PublicLayout>} />
               <Route path="/delete-account" element={<PublicLayout><DeleteAccount /></PublicLayout>} />
@@ -236,6 +248,10 @@ const App = () => {
                 <Route path="products" element={<ManageProducts />} />
                 <Route path="orders" element={<AdminOrders />} />
                 <Route path="users" element={<ManageUsers />} />
+                <Route path="careers" element={<AdminCareers />} />
+                <Route path="careers/jobs/:jobId/applications" element={<AdminCareerApplications />} />
+                {/* Legacy applicant links remain valid while the canonical URL includes /jobs/. */}
+                <Route path="careers/:jobId/applications" element={<AdminCareerApplications />} />
                 <Route path="account-deletion-requests" element={<AdminAccountDeletionRequests />} />
                 <Route path="cancellations" element={<AdminCancellations />} />
                 <Route path="policies" element={<AdminBusinessPolicies />} />

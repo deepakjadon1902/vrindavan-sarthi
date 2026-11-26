@@ -19,6 +19,7 @@ const navLinks: NavLinkItem[] = [
   { name: 'Cabs', path: '/cabs' },
   { name: 'Tours', path: '/tours' },
   { name: 'Explore Braj', path: '/about' },
+  { name: 'Careers', path: '/careers' },
 ];
 
 const Navbar = () => {
@@ -61,6 +62,7 @@ const Navbar = () => {
   };
 
   const isCurrentActive = (linkPath: string) => {
+    if (linkPath === '/careers') return location.pathname === linkPath || location.pathname.startsWith('/careers/');
     if (linkPath.includes('?')) {
       return location.pathname + location.search === linkPath;
     }
@@ -101,7 +103,7 @@ const Navbar = () => {
             </Link>
 
             {/* Desktop Navigation Links — Natural, balanced text links (NOT in a giant pill container) */}
-            <div className="hidden lg:flex items-center gap-1 xl:gap-2">
+            <div className="hidden xl:flex items-center gap-2">
               {navLinks.map((link) => {
                 const active = isCurrentActive(link.path);
                 return (
@@ -289,7 +291,7 @@ const Navbar = () => {
               <button
                 type="button"
                 onClick={() => setMobileOpen(!mobileOpen)}
-                className="lg:hidden inline-flex items-center justify-center rounded-full p-2 text-slate-700 hover:bg-neutral-100 transition-colors"
+                className="xl:hidden inline-flex items-center justify-center rounded-full p-2 text-slate-700 hover:bg-neutral-100 transition-colors"
                 aria-label="Toggle mobile menu"
               >
                 {mobileOpen ? <X size={22} /> : <Menu size={22} />}
@@ -307,7 +309,7 @@ const Navbar = () => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm lg:hidden"
+            className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm xl:hidden"
             onClick={() => setMobileOpen(false)}
           >
             <motion.div

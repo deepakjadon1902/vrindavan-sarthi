@@ -13,6 +13,7 @@ const labels: Record<string, string> = {
   shop: 'Shop',
   about: 'About',
   contact: 'Contact',
+  careers: 'Careers',
   terms: 'Terms',
   privacy: 'Privacy',
   'cancellation-policy': 'Cancellation Policy',
@@ -57,13 +58,17 @@ const fromPath = (pathname: string): BreadcrumbItem[] => {
   const path = normalizePathname(pathname);
   const parts = path.split('/').filter(Boolean);
   const items: BreadcrumbItem[] = [{ name: 'Home', path: '/' }];
+  if (parts[0] === 'careers' && (parts.length === 2 || (parts[1] === 'job' || parts[1] === 'jobs') && parts.length === 3)) {
+    return [...items, { name: 'Careers', path: '/careers' }, ...(parts.length > 1 ? [{ name: 'Job details', path }] : [])];
+  }
+  const defaultDetailLabel = parts[0] === 'careers' ? 'Job details' : 'Details';
   let current = '';
   parts.forEach((part, index) => {
     current += `/${part}`;
     const isLast = index === parts.length - 1;
     const previous = parts[index - 1];
     const dynamicName = isLast && previous ? getCachedDynamicName(previous, part) : '';
-    items.push({ name: labels[part] || dynamicName || (isLast ? 'Details' : part.replace(/-/g, ' ')), path: current });
+    items.push({ name: labels[part] || dynamicName || (isLast ? defaultDetailLabel : part.replace(/-/g, ' ')), path: current });
   });
   return items;
 };
