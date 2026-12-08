@@ -171,6 +171,17 @@ const safeGoogleClaims = (claims, { clientId, nonceHash, now }) => {
 
 const duplicateKey = (err) => Number(err?.code) === 11000;
 
+const androidProviderVerifier = (state, clientSecret) => crypto.createHmac('sha256', clientSecret)
+  .update('vrs-android-google-provider-pkce:' + state)
+  .digest('base64url');
+
+const isEligibleGoogleUser = (user, client, redirectPath) => {
+  if (!user || user.isSuspended) return false;
+  if (client !== 'android') return true;
+  if (user.role === 'partner') return user.partnerStatus === 'approved';
+  return user.role === 'user' && redirectPath !== '/partner';
+};
+
 const createGoogleOAuthV2Router = (options = {}) => {
   const router = express.Router();
   const userModel = options.UserModel || User;
@@ -208,7 +219,7 @@ const createGoogleOAuthV2Router = (options = {}) => {
     return null;
   };
 
-  const resolveGoogleUser = async (identity) => {
+  const resolveGoogleUser = async (identity, allowRegistration) => {
     const linked = await findLinkedGoogleUser(identity.sub);
     if (linked) return linked;
 
@@ -220,6 +231,8 @@ const createGoogleOAuthV2Router = (options = {}) => {
           : 'account_link_required',
       };
     }
+
+    if (!allowRegistration) return { error: 'partner_account_required' };
 
     const displayName = identity.name || identity.email.split('@')[0] || 'Google user';
     try {
@@ -301,6 +314,10 @@ const createGoogleOAuthV2Router = (options = {}) => {
         state,
         nonce,
         redirect_uri: config.googleCallbackUri,
+        ...(client === 'android' ? {
+          code_challenge_method: 'S256',
+          code_challenge: pkceChallengeFromVerifier(androidProviderVerifier(state, config.clientSecret)),
+        } : {}),
       });
       return res.redirect(302, authorizationUrl);
     } catch {
@@ -383,7 +400,13 @@ const createGoogleOAuthV2Router = (options = {}) => {
 
     try {
       const googleClient = googleClientFactory(config);
-      const tokenResult = await googleClient.getToken({ code, redirect_uri: config.googleCallbackUri });
+      const tokenResult = await googleClient.getToken({
+        code,
+        redirect_uri: config.googleCallbackUri,
+        ...(transaction.client === 'android' ? {
+          codeVerifier: androidProviderVerifier(state, config.clientSecret),
+        } : {}),
+      });
       const idToken = tokenResult?.tokens?.id_token || tokenResult?.id_token;
       if (typeof idToken !== 'string' || !idToken) throw new Error('Invalid Google response');
 
@@ -399,10 +422,13 @@ const createGoogleOAuthV2Router = (options = {}) => {
         return safeClientErrorRedirect(res, transaction.client, transaction.clientCallbackUrl, transaction.clientTransactionId, 'oauth_failed');
       }
 
-      const resolved = await resolveGoogleUser(identity);
-      if (!resolved.user || resolved.user.isSuspended) {
+      const partnerLogin = transaction.client === 'android' && transaction.redirectPath === '/partner';
+      const resolved = await resolveGoogleUser(identity, !partnerLogin);
+      if (!isEligibleGoogleUser(resolved.user, transaction.client, transaction.redirectPath)) {
         await markClaimFailed(transaction, claimId, 'provider_error');
-        const safeCode = resolved.error === 'account_link_required' ? 'account_link_required' : 'oauth_failed';
+        const safeCode = resolved.error === 'account_link_required'
+          ? 'account_link_required'
+          : partnerLogin ? 'partner_account_required' : 'oauth_failed';
         return safeClientErrorRedirect(res, transaction.client, transaction.clientCallbackUrl, transaction.clientTransactionId, safeCode);
       }
 
@@ -469,7 +495,9 @@ const createGoogleOAuthV2Router = (options = {}) => {
     let serializedUser;
     try {
       user = await userModel.findById(candidate.userId).lean();
-      if (!user || user.isSuspended) return safeErrorResponse(res, 400, 'invalid_oauth_handoff');
+      if (!isEligibleGoogleUser(user, client, candidate.redirectPath)) {
+        return safeErrorResponse(res, 400, 'invalid_oauth_handoff');
+      }
       token = tokenIssuer(user._id);
       if (typeof token !== 'string' || !token) throw new Error('Token issuance failed');
       serializedUser = serializeSelfUser(user);

@@ -45,15 +45,15 @@ const ResetPassword = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-16 bg-background">
-      <div className="w-full max-w-md bg-card border border-border rounded-2xl p-6">
+    <div className="app-viewport flex items-start justify-center px-4 py-5 sm:items-center sm:py-10 bg-background">
+      <div className="w-full max-w-md bg-card border border-border rounded-2xl p-4 sm:p-6">
         <h1 className="font-heading text-2xl font-semibold text-foreground">Reset Password</h1>
         <p className="font-body text-sm text-muted-foreground mt-1">Set a new password for your account.</p>
 
         <form onSubmit={handleReset} className="mt-6 space-y-4">
           <div>
-            <label className="font-body text-sm font-medium text-foreground mb-1.5 block">New Password</label>
-            <input
+            <label htmlFor="reset-1" className="font-body text-sm font-medium text-foreground mb-1.5 block">New Password</label>
+            <input id="reset-1" name="reset-1" autoComplete="new-password"
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
@@ -62,8 +62,8 @@ const ResetPassword = () => {
             />
           </div>
           <div>
-            <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Confirm Password</label>
-            <input
+            <label htmlFor="reset-2" className="font-body text-sm font-medium text-foreground mb-1.5 block">Confirm Password</label>
+            <input id="reset-2" name="reset-2" autoComplete="new-password"
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}

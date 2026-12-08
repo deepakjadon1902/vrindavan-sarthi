@@ -65,8 +65,8 @@ const ForgotPassword = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-16 bg-background">
-      <div className="w-full max-w-md bg-card border border-border rounded-2xl p-6">
+    <div className="app-viewport flex items-start justify-center px-4 py-5 sm:items-center sm:py-10 bg-background">
+      <div className="w-full max-w-md bg-card border border-border rounded-2xl p-4 sm:p-6">
         <h1 className="font-heading text-2xl font-semibold text-foreground">Forgot Password</h1>
         <p className="font-body text-sm text-muted-foreground mt-1">
           {step === 'email'
@@ -77,8 +77,8 @@ const ForgotPassword = () => {
         {step === 'email' ? (
           <form onSubmit={handleSendOtp} className="mt-6 space-y-4">
             <div>
-              <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Email</label>
-              <input
+              <label htmlFor="forgot-1" className="font-body text-sm font-medium text-foreground mb-1.5 block">Email</label>
+              <input id="forgot-1" name="forgot-1" autoComplete="email"
                 type="email"
                 required
                 value={email}
@@ -94,8 +94,8 @@ const ForgotPassword = () => {
         ) : (
           <form onSubmit={handleVerify} className="mt-6 space-y-4">
             <div>
-              <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Email</label>
-              <input
+              <label htmlFor="forgot-2" className="font-body text-sm font-medium text-foreground mb-1.5 block">Email</label>
+              <input id="forgot-2" name="forgot-2" autoComplete="email"
                 type="email"
                 required
                 value={email}
@@ -105,8 +105,8 @@ const ForgotPassword = () => {
               />
             </div>
             <div>
-              <label className="font-body text-sm font-medium text-foreground mb-1.5 block">OTP</label>
-              <input
+              <label htmlFor="forgot-3" className="font-body text-sm font-medium text-foreground mb-1.5 block">OTP</label>
+              <input id="forgot-3" name="forgot-3" autoComplete="one-time-code"
                 inputMode="numeric"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
@@ -114,7 +114,7 @@ const ForgotPassword = () => {
                 placeholder="6-digit OTP"
               />
             </div>
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => { setStep('email'); setOtp(''); }}

@@ -1,3 +1,4 @@
+import BookingReference from '@/components/shared/BookingReference';
 import { useBookingStore } from '@/store/bookingStore';
 import { Building2, ClipboardList, CreditCard, Eye, User } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
@@ -347,13 +348,13 @@ const ManageBookings = () => {
         <div className="space-y-3 md:hidden">
           {pageItems.map((b) => (
             <div key={b.id} className="rounded-xl border border-border bg-card p-3 shadow-sm">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate font-body text-[10px] font-semibold text-brand-crimson">{b.bookingId}</p>
-                  <h3 className="mt-1 line-clamp-2 font-heading text-sm font-semibold leading-snug text-foreground">{b.itemName}</h3>
+              <div className="booking-heading">
+                <div className="booking-heading-details">
+                  <div className="text-brand-crimson"><BookingReference value={b.bookingId} /></div>
+                  <h3 className="mt-1 font-heading text-sm [overflow-wrap:anywhere] font-semibold leading-snug text-foreground">{b.itemName}</h3>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <span className="rounded bg-secondary px-2 py-0.5 font-body text-[10px] capitalize text-secondary-foreground">{b.bookingType.replace('_', ' ')}</span>
-                    <span className={`rounded-full px-2 py-0.5 font-body text-[10px] ${statusColor(b.bookingStatus)}`}>
+                    <span className={`booking-status font-body ${statusColor(b.bookingStatus)}`}>
                       {formatBookingStatus(b.bookingStatus)}
                     </span>
                   </div>
@@ -393,7 +394,8 @@ const ManageBookings = () => {
           ))}
         </div>
 
-        <div className="hidden overflow-hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
+        <div className="hidden max-w-full overflow-x-auto rounded-xl border border-border bg-card md:block"
+          role="region" aria-label="Bookings table" tabIndex={0}>
           {assignOpen && (
             <div className="p-4 border-b border-border bg-muted/20">
               <div className="flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
@@ -472,12 +474,12 @@ const ManageBookings = () => {
               {pageItems.map((b) => (
                 <Fragment key={b.id}>
                 <tr className="border-b border-border last:border-0 hover:bg-muted/30">
-                  <td className="px-4 py-3 font-body text-xs text-brand-crimson font-medium">{b.bookingId}</td>
+                  <td className="px-4 py-3 font-body text-xs text-brand-crimson font-medium"><BookingReference value={b.bookingId} /></td>
                   <td className="px-4 py-3">
                     <span className="font-body text-xs bg-secondary px-2 py-0.5 rounded capitalize">{b.bookingType.replace('_', ' ')}</span>
                   </td>
                   <td className="px-4 py-3 font-body text-sm font-medium text-foreground max-w-[240px]">
-                    <div className="truncate">{b.itemName}</div>
+                    <div className="[overflow-wrap:anywhere]">{b.itemName}</div>
                     {b.bookingType === 'cab' && (
                       <div className="text-[11px] text-muted-foreground truncate">
                         {b.pickupDate} {b.pickupTime} • {b.guests || 1} passengers • {b.tollOption === 'included' ? 'Tolls included' : 'Tolls excluded'}

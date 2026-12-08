@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useNavigationDismiss } from '@/hooks/useNavigationDismiss';
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, User, LogOut, ChevronDown, Hotel, MessageCircle, Phone, ShieldCheck, Heart } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -25,6 +26,8 @@ const navLinks: NavLinkItem[] = [
 const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const closeMobileMenu = useCallback(() => setMobileOpen(false), []);
+  useNavigationDismiss(mobileOpen, closeMobileMenu);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -317,7 +320,7 @@ const Navbar = () => {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-              className="absolute right-0 top-0 bottom-0 w-4/5 max-w-sm bg-white p-6 shadow-2xl flex flex-col justify-between overflow-y-auto"
+              className="absolute right-0 top-0 bottom-0 w-4/5 max-w-sm bg-white p-4 sm:p-6 shadow-2xl flex flex-col overflow-y-auto overscroll-y-contain"
               onClick={(e) => e.stopPropagation()}
             >
               <div>

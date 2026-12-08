@@ -1,3 +1,4 @@
+import BookingReference from '@/components/shared/BookingReference';
 import type { MouseEvent } from 'react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -332,20 +333,20 @@ const MyBookings = () => {
                       </div>
 
                       <div className="flex min-w-0 flex-1 flex-col">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="min-w-0 break-all font-body text-[10px] font-bold uppercase tracking-[0.16em] text-brand-crimson">{b.bookingId}</p>
-                          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                        <div className="booking-heading">
+                          <div className="booking-heading-details text-brand-crimson"><BookingReference value={b.bookingId} /></div>
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                             {b.isWaitlisted && !b.waitlistAssignedAt && (
                               <span className="rounded-full border border-brand-saffron/30 bg-brand-saffron/10 px-2 py-1 font-body text-[10px] font-bold text-brand-saffron">
                                 Waitlist
                               </span>
                             )}
-                            <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 font-body text-[10px] font-bold capitalize ${sb.cls}`}>
-                              <SIcon size={11} /> {formatStatus(b.bookingStatus)}
+                            <span className={`booking-status border font-body font-semibold ${sb.cls}`}>
+                              <SIcon size={11} className="shrink-0" aria-hidden="true" /> {formatStatus(b.bookingStatus)}
                             </span>
                           </div>
                         </div>
-                        <h3 className="mt-2 line-clamp-2 break-words font-body text-[18px] font-bold leading-6 text-foreground">
+                        <h3 className="mt-2 [overflow-wrap:anywhere] font-body text-[18px] font-bold leading-6 text-foreground">
                           {b.itemName}
                         </h3>
 

@@ -128,7 +128,6 @@
       linear-gradient(135deg, hsl(var(--brand-gold) / 0.045), transparent 34%),
       linear-gradient(225deg, hsl(var(--brand-indigo) / 0.035), transparent 36%),
       linear-gradient(180deg, hsl(var(--background)), hsl(40 40% 95%));
-    min-width: 320px;
     overflow-x: hidden;
   }
   button,
@@ -181,6 +180,42 @@
 }
 
 @layer components {
+  .app-viewport {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .booking-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.375rem 0.75rem;
+  }
+
+  .booking-heading-details {
+    flex: 1 1 15rem;
+    min-width: 0;
+  }
+
+  .booking-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 100%;
+    border-radius: 9999px;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .viewport-dialog {
+    max-width: calc(100% - 1rem);
+    max-height: calc(100% - 1rem);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
   /* Reusable premium section backgrounds (no shadows). */
   .bg-royal-dark {
     background:
@@ -702,14 +737,16 @@
   }
 
   @media (max-width: 639px) {
-    html {
-      font-size: 16px;
-    }
-
     .container {
       width: 100%;
       padding-left: 0.875rem;
       padding-right: 0.875rem;
+    }
+  }
+
+  @media (max-width: 639px) {
+    html {
+      font-size: 16px;
     }
 
     .travel-card,

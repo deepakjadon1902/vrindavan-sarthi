@@ -1,6 +1,7 @@
+import { useNavigationDismiss } from '@/hooks/useNavigationDismiss';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { toast } from 'sonner';
@@ -113,6 +114,8 @@ const Register = () => {
   const [documents, setDocuments] = useState<PartnerDocumentUpload[]>([]);
   const [partnerPoliciesAccepted, setPartnerPoliciesAccepted] = useState(false);
   const [policyModal, setPolicyModal] = useState<'terms' | 'privacy' | null>(null);
+  const closePolicy = useCallback(() => setPolicyModal(null), []);
+  useNavigationDismiss(Boolean(policyModal), closePolicy);
   const [policiesRead, setPoliciesRead] = useState({ terms: false, privacy: false });
   const policyContentRef = useRef<HTMLDivElement | null>(null);
   const [formData, setFormData] = useState({
@@ -247,7 +250,7 @@ const Register = () => {
   };
 
   return (
-    <div className="min-h-screen flex">
+    <div className="app-viewport flex">
       <div className="hidden lg:flex lg:w-1/2 relative">
         <img src={templeImg} alt="Vrindavan Temple" className="absolute inset-0 w-full h-full object-cover" />
         <div className="absolute inset-0 bg-white/40 flex items-center justify-center">
@@ -259,14 +262,14 @@ const Register = () => {
         </div>
       </div>
 
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-8 overflow-y-auto">
-        <div className="w-full max-w-md py-8">
+      <div className="flex min-w-0 w-full justify-center px-4 py-5 sm:p-8 lg:w-1/2 lg:items-center">
+        <div className="w-full max-w-md lg:py-4">
           <div className="text-center mb-6 lg:hidden">
             <img src={APP_LOGO_URL} alt={settings.siteName} className="h-12 w-12 rounded-full object-cover border border-brand-gold/30 mx-auto" />
             <h2 className="font-brand text-2xl text-brand-gold mt-2">{settings.siteName}</h2>
           </div>
 
-          <h1 className="font-heading text-3xl font-semibold text-foreground mb-2">
+          <h1 className="font-heading text-2xl font-semibold text-foreground mb-2 sm:text-3xl">
             {isPartnerRegistration ? 'Create Partner Account' : 'Create Account'}
           </h1>
           <p className="font-body text-muted-foreground mb-6">
@@ -313,35 +316,35 @@ const Register = () => {
               </h3>
             </div>
             <div>
-              <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Full Name *</label>
-              <input type="text" required value={formData.name} onChange={(e) => update('name', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="Your full name" />
+              <label htmlFor="register-1" className="font-body text-sm font-medium text-foreground mb-1.5 block">Full Name *</label>
+              <input id="register-1" name="register-1" autoComplete="name" type="text" required value={formData.name} onChange={(e) => update('name', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="Your full name" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Email *</label>
-                <input type="email" required value={formData.email} onChange={(e) => update('email', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="your@email.com" />
+                <label htmlFor="register-2" className="font-body text-sm font-medium text-foreground mb-1.5 block">Email *</label>
+                <input id="register-2" name="register-2" autoComplete="email" type="email" required value={formData.email} onChange={(e) => update('email', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="your@email.com" />
               </div>
               <div>
-                <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Phone *</label>
-                <input type="tel" required value={formData.phone} onChange={(e) => update('phone', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="+91 XXXXX XXXXX" />
+                <label htmlFor="register-3" className="font-body text-sm font-medium text-foreground mb-1.5 block">Phone *</label>
+                <input id="register-3" name="register-3" autoComplete="tel" type="tel" required value={formData.phone} onChange={(e) => update('phone', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="+91 XXXXX XXXXX" />
               </div>
             </div>
             <div>
-              <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Street Address</label>
-              <input type="text" value={formData.street} onChange={(e) => update('street', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="Street address" />
+              <label htmlFor="register-4" className="font-body text-sm font-medium text-foreground mb-1.5 block">Street Address</label>
+              <input id="register-4" name="register-4" autoComplete="street-address" type="text" value={formData.street} onChange={(e) => update('street', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="Street address" />
             </div>
             <div className="grid grid-cols-3 gap-4">
               <div>
-                <label className="font-body text-sm font-medium text-foreground mb-1.5 block">City</label>
-                <input type="text" value={formData.city} onChange={(e) => update('city', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="City" />
+                <label htmlFor="register-5" className="font-body text-sm font-medium text-foreground mb-1.5 block">City</label>
+                <input id="register-5" name="register-5" autoComplete="address-level2" type="text" value={formData.city} onChange={(e) => update('city', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="City" />
               </div>
               <div>
-                <label className="font-body text-sm font-medium text-foreground mb-1.5 block">State</label>
-                <input type="text" value={formData.state} onChange={(e) => update('state', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="State" />
+                <label htmlFor="register-6" className="font-body text-sm font-medium text-foreground mb-1.5 block">State</label>
+                <input id="register-6" name="register-6" autoComplete="address-level1" type="text" value={formData.state} onChange={(e) => update('state', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="State" />
               </div>
               <div>
-                <label className="font-body text-sm font-medium text-foreground mb-1.5 block">PIN</label>
-                <input type="text" value={formData.pin} onChange={(e) => update('pin', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="PIN Code" />
+                <label htmlFor="register-7" className="font-body text-sm font-medium text-foreground mb-1.5 block">PIN</label>
+                <input id="register-7" name="register-7" autoComplete="postal-code" inputMode="numeric" type="text" value={formData.pin} onChange={(e) => update('pin', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="PIN Code" />
               </div>
             </div>
 
@@ -355,39 +358,39 @@ const Register = () => {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Business Name *</label>
-                    <input type="text" required value={formData.businessName} onChange={(e) => update('businessName', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="Your hotel/business name" />
+                    <label htmlFor="register-8" className="font-body text-sm font-medium text-foreground mb-1.5 block">Business Name *</label>
+                    <input id="register-8" name="register-8" autoComplete="organization" type="text" required value={formData.businessName} onChange={(e) => update('businessName', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="Your hotel/business name" />
                   </div>
                   <div>
-                    <label className="font-body text-sm font-medium text-foreground mb-1.5 block">GST Number</label>
-                    <input type="text" value={formData.gstNumber} onChange={(e) => update('gstNumber', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="GST Number (optional)" />
+                    <label htmlFor="register-9" className="font-body text-sm font-medium text-foreground mb-1.5 block">GST Number</label>
+                    <input id="register-9" name="register-9" type="text" value={formData.gstNumber} onChange={(e) => update('gstNumber', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="GST Number (optional)" />
                   </div>
                 </div>
                 <div>
-                  <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Business Type</label>
-                  <select value={formData.businessType} onChange={(e) => update('businessType', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50">
+                  <label htmlFor="register-10" className="font-body text-sm font-medium text-foreground mb-1.5 block">Business Type</label>
+                  <select id="register-10" name="register-10" value={formData.businessType} onChange={(e) => update('businessType', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50">
                     <option value="">Select type</option>
                     <option>Hotel</option>
                     <option>Dharamshala</option>
                   </select>
                 </div>
                 <div>
-                  <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Business Address</label>
-                  <input type="text" value={formData.businessAddress} onChange={(e) => update('businessAddress', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="Business location" />
+                  <label htmlFor="register-11" className="font-body text-sm font-medium text-foreground mb-1.5 block">Business Address</label>
+                  <input id="register-11" name="register-11" type="text" value={formData.businessAddress} onChange={(e) => update('businessAddress', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="Business location" />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Business Phone</label>
-                    <input type="tel" value={formData.businessPhone} onChange={(e) => update('businessPhone', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="Business phone" />
+                    <label htmlFor="register-12" className="font-body text-sm font-medium text-foreground mb-1.5 block">Business Phone</label>
+                    <input id="register-12" name="register-12" type="tel" value={formData.businessPhone} onChange={(e) => update('businessPhone', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="Business phone" />
                   </div>
                   <div>
-                    <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Business Email</label>
-                    <input type="email" value={formData.businessEmail} onChange={(e) => update('businessEmail', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="business@email.com" />
+                    <label htmlFor="register-13" className="font-body text-sm font-medium text-foreground mb-1.5 block">Business Email</label>
+                    <input id="register-13" name="register-13" type="email" value={formData.businessEmail} onChange={(e) => update('businessEmail', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="business@email.com" />
                   </div>
                 </div>
                 <div>
-                  <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Business Description</label>
-                  <textarea rows={3} value={formData.businessDescription} onChange={(e) => update('businessDescription', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50 resize-none" placeholder="Tell us about your business..." />
+                  <label htmlFor="register-14" className="font-body text-sm font-medium text-foreground mb-1.5 block">Business Description</label>
+                  <textarea id="register-14" name="register-14" rows={3} value={formData.businessDescription} onChange={(e) => update('businessDescription', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50 resize-none" placeholder="Tell us about your business..." />
                 </div>
                 <div>
                   <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Government / Legal Documents *</label>
@@ -427,8 +430,8 @@ const Register = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Password *</label>
-                <PasswordInput
+                <label htmlFor="register-15" className="font-body text-sm font-medium text-foreground mb-1.5 block">Password *</label>
+                <PasswordInput id="register-15"
                   required
                   value={formData.password}
                   onChange={(value) => update('password', value)}
@@ -438,8 +441,8 @@ const Register = () => {
                 />
               </div>
               <div>
-                <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Confirm Password *</label>
-                <PasswordInput
+                <label htmlFor="register-16" className="font-body text-sm font-medium text-foreground mb-1.5 block">Confirm Password *</label>
+                <PasswordInput id="register-16"
                   required
                   value={formData.confirmPassword}
                   onChange={(value) => update('confirmPassword', value)}
@@ -522,20 +525,20 @@ const Register = () => {
         </div>
       </div>
       {policyModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 py-6">
-          <div className="w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-2 sm:p-6">
+          <div role="dialog" aria-modal="true" aria-labelledby="registration-policy-title" className="flex max-h-full w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
                 <p className="font-body text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Partner Review</p>
-                <h3 className="font-heading text-xl font-semibold text-foreground">{policyModal === 'terms' ? 'Terms & Conditions' : 'Privacy Policy'}</h3>
+                <h3 id="registration-policy-title" className="font-heading text-xl font-semibold text-foreground">{policyModal === 'terms' ? 'Terms & Conditions' : 'Privacy Policy'}</h3>
               </div>
-              <button type="button" onClick={() => setPolicyModal(null)} className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={closePolicy} className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground">
                 <X size={16} />
               </button>
             </div>
             <div
               ref={policyContentRef}
-              className="max-h-[62vh] overflow-y-auto px-5 py-4 font-body text-sm leading-7 text-foreground"
+              className="min-h-0 overflow-y-auto overscroll-y-contain px-4 py-3 sm:px-5 font-body text-sm leading-7 text-foreground"
               onScroll={(e) => handlePolicyScroll(policyModal, e.currentTarget)}
             >
               {(policyModal === 'terms' ? settings.termsOfService : settings.privacyPolicy)
@@ -545,11 +548,11 @@ const Register = () => {
                   <p key={index} className="mb-4 whitespace-pre-line">{section}</p>
                 ))}
             </div>
-            <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/30 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/30 px-5 py-4">
               <p className="font-body text-xs text-muted-foreground">
                 {policiesRead[policyModal] ? 'Document read.' : 'Scroll to the bottom to mark this document as read.'}
               </p>
-              <button type="button" onClick={() => setPolicyModal(null)} className="btn-crimson rounded-lg px-5 py-2 font-body text-sm">
+              <button type="button" onClick={closePolicy} className="btn-crimson rounded-lg px-5 py-2 font-body text-sm">
                 Done
               </button>
             </div>

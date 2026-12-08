@@ -1,7 +1,7 @@
 apply plugin: 'com.android.application'
 
 def androidProductionAssetMarker = file('src/main/assets/public/vrs-android-build-mode.txt')
-def androidProductionAssetMarkerValue = 'vrs-android-production-api-v1'
+def androidProductionAssetMarkerValue = 'vrs-android-production-api-v2'
 def releaseSigningEnv = [
     storeFile: System.getenv('VRS_UPLOAD_STORE_FILE'),
     storePassword: System.getenv('VRS_UPLOAD_STORE_PASSWORD'),
@@ -9,6 +9,22 @@ def releaseSigningEnv = [
     keyPassword: System.getenv('VRS_UPLOAD_KEY_PASSWORD'),
 ]
 def hasReleaseSigning = releaseSigningEnv.values().every { value -> value != null && !value.trim().isEmpty() }
+
+tasks.register('verifyAndroidPackagedAssets') {
+    doLast {
+        def unexpectedAssets = fileTree('src/main/assets').files.findAll { asset ->
+            def assetName = asset.name.toLowerCase(java.util.Locale.ROOT)
+            assetName.endsWith('.apk') || assetName == 'android-app-update.json'
+        }
+        if (!unexpectedAssets.isEmpty()) {
+            throw new GradleException('Android assets contain an APK or website update manifest. Run "npm run android:prepare" from the frontend directory.')
+        }
+    }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn 'verifyAndroidPackagedAssets'
+}
 
 tasks.register('verifyAndroidProductionApiAssets') {
     doLast {
@@ -59,8 +75,8 @@ android {
         applicationId "com.vrindavansarthi.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.0.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

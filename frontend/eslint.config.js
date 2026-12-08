@@ -7,7 +7,7 @@ import tseslint from "typescript-eslint";
 export default tseslint.config(
   // Capacitor sync writes generated bridge files and the Vite bundle here.
   // They are build outputs, not maintained frontend source.
-  { ignores: ["dist/**", "android/**", "coverage/**"] },
+  { ignores: ["dist/**", "dist-android/**", "dist-baseline-web/**", "android/**", "coverage/**"] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

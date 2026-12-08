@@ -1,3 +1,4 @@
+import BookingReference from '@/components/shared/BookingReference';
 import { useAuthStore } from '@/store/authStore';
 import { useBookingStore } from '@/store/bookingStore';
 import {
@@ -435,15 +436,15 @@ const PartnerBookings = () => {
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-body text-xs font-bold text-brand-crimson">{b.bookingId}</span>
+                    <div className="booking-heading">
+                      <div className="booking-heading-details">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="min-w-0 max-w-full text-brand-crimson"><BookingReference value={b.bookingId} /></div>
                           <span className="rounded bg-secondary px-2 py-0.5 font-body text-[10px] capitalize text-secondary-foreground sm:text-xs">
                             {b.bookingType}
                           </span>
                         </div>
-                        <h3 className="line-clamp-2 font-heading text-sm font-semibold leading-snug text-foreground sm:text-lg mt-0.5">
+                        <h3 className="[overflow-wrap:anywhere] font-heading text-sm font-semibold leading-snug text-foreground sm:text-lg mt-0.5">
                           {b.itemName}
                         </h3>
                       </div>
@@ -453,7 +454,7 @@ const PartnerBookings = () => {
                             Balance Due: ₹{balanceDue.toLocaleString('en-IN')}
                           </span>
                         )}
-                        <span className={`w-fit rounded-full px-2.5 py-1 font-body text-[10px] capitalize sm:text-xs font-medium ${statusColor(b.bookingStatus)}`}>
+                        <span className={`booking-status font-body font-medium ${statusColor(b.bookingStatus)}`}>
                           {formatBookingStatus(b.bookingStatus)}
                         </span>
                       </div>
@@ -661,7 +662,7 @@ const PartnerBookings = () => {
             <div className="mt-4 space-y-3 font-body text-sm">
               <div className="rounded-lg bg-muted/40 p-3 border border-border text-xs">
                 <p className="font-semibold text-foreground">{checkInBooking.itemName}</p>
-                <p className="text-muted-foreground mt-0.5">Booking ID: {checkInBooking.bookingId}</p>
+                <p className="text-muted-foreground mt-0.5 [overflow-wrap:anywhere]">Booking ID: {checkInBooking.bookingId}</p>
                 <p className="text-muted-foreground">Guest: {checkInBooking.customerFullName || checkInBooking.userName}</p>
               </div>
               <label className="block">
@@ -715,7 +716,7 @@ const PartnerBookings = () => {
             <div className="mt-4 space-y-3 font-body text-sm">
               <div className="rounded-lg bg-muted/40 p-3 border border-border text-xs">
                 <p className="font-semibold text-foreground">{checkOutBooking.itemName}</p>
-                <p className="text-muted-foreground mt-0.5">Booking ID: {checkOutBooking.bookingId}</p>
+                <p className="text-muted-foreground mt-0.5 [overflow-wrap:anywhere]">Booking ID: {checkOutBooking.bookingId}</p>
                 <p className="text-muted-foreground">Guest: {checkOutBooking.customerFullName || checkOutBooking.userName}</p>
               </div>
 
@@ -792,7 +793,7 @@ const PartnerBookings = () => {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Booking ID:</span>
-                  <span className="font-semibold text-brand-crimson">{collectBooking.bookingId}</span>
+                  <span className="min-w-0 text-right font-semibold text-brand-crimson [overflow-wrap:anywhere]">{collectBooking.bookingId}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Total Booking Amount:</span>

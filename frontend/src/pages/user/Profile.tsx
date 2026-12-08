@@ -1,3 +1,4 @@
+import BookingReference from '@/components/shared/BookingReference';
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useBookingStore } from '@/store/bookingStore';
@@ -615,23 +616,25 @@ NHYtMmgxMnptMC00djJIMjR2LTJoMTJ6Ii8+PC9nPjwvZz48L3N2Zz4=')] opacity-30" />
 
               {/* Recent Bookings */}
               {bookings.length > 0 && (
-                <div className="bg-card rounded-2xl border border-border p-6">
+                <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-6">
                   <h3 className="font-heading text-base font-semibold text-foreground mb-4">Recent Bookings</h3>
                   <div className="space-y-3">
                     {bookings.slice(0, 3).map((b) => (
-                      <Link key={b.id} to={`/bookings/${b.id}`} className="block p-3 rounded-xl hover:bg-muted transition-colors">
-                        <div className="flex justify-between items-start">
-                          <div className="min-w-0">
-                            <p className="font-body text-sm font-medium text-foreground truncate">{b.itemName}</p>
-                            <p className="font-body text-[10px] text-muted-foreground">{b.bookingId}</p>
+                      <div key={b.id} className="booking-heading rounded-xl border border-border px-3 py-2">
+                        <div className="booking-heading-details">
+                          <Link to={`/bookings/${b.id}`} className="block rounded py-1 font-body text-sm font-semibold text-foreground hover:underline [overflow-wrap:anywhere]">
+                            {b.itemName}
+                          </Link>
+                          <div className="text-muted-foreground">
+                            <BookingReference value={b.bookingId} copyable />
                           </div>
-                          <span className={`font-body text-[10px] px-2 py-0.5 rounded-full capitalize flex-shrink-0 ${
+                        </div>
+                        <span className={`booking-status font-body ${
                             b.bookingStatus === 'confirmed' ? 'bg-brand-green/10 text-brand-green' :
                             b.bookingStatus === 'cancelled' ? 'bg-destructive/10 text-destructive' :
-                            'bg-brand-gold/10 text-brand-gold'
-                          }`}>{formatBookingStatus(b.bookingStatus)}</span>
-                        </div>
-                      </Link>
+                            'bg-brand-gold/10 text-foreground'
+                        }`}>{formatBookingStatus(b.bookingStatus)}</span>
+                      </div>
                     ))}
                   </div>
                 </div>

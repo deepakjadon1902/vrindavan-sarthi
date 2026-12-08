@@ -32,9 +32,8 @@ export const resolveBackendAssetUrl = (value?: string | null): string => {
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
-  // Prevent pages from hanging forever if backend/proxy is down or slow.
-  // Image uploads can legitimately take longer than a simple list fetch.
-  timeout: 30000,
+  // Render's free service can take about a minute to wake on the first Android request.
+  timeout: import.meta.env.MODE === 'android' ? 75000 : 30000,
 });
 
 export const withAuth = (token?: string | null): AxiosRequestConfig => {

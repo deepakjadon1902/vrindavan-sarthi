@@ -1,3 +1,4 @@
+import BookingReference from '@/components/shared/BookingReference';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, ClipboardList, CreditCard, Home, Mail, Phone, Calendar, ArrowRight, ShieldCheck, Clock, MapPin, Navigation, ExternalLink, Download } from 'lucide-react';
@@ -204,9 +205,9 @@ const BookingConfirmation = () => {
               Radhe Radhe, {customerName}. {state.heroSubtitle}
             </p>
 
-            <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/80 px-4 py-1.5 font-mono text-xs font-semibold text-foreground">
+            <div className="mt-4 inline-flex max-w-full flex-wrap items-center gap-x-2 rounded-xl border border-border/80 bg-background/80 px-3 font-mono text-xs font-semibold text-foreground">
               <span>Booking ID:</span>
-              <span className="font-bold text-brand-crimson">{booking.bookingId}</span>
+              <div className="min-w-0 text-brand-crimson"><BookingReference value={booking.bookingId} copyable /></div>
             </div>
           </div>
 

@@ -1,5 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const { runInNewContext } = require('node:vm');
 
 const {
   validateProductionConfig,
@@ -11,6 +14,53 @@ const { createMemoryStore, createRateLimiter } = require('../middleware/rateLimi
 const { securityHeaders } = require('../middleware/securityHeaders');
 const { getReadinessSnapshot } = require('../utils/readiness');
 const { createGracefulShutdown } = require('../utils/gracefulShutdown');
+
+test('API rollout can suppress all MongoDB bootstrap writes before models are loaded', async () => {
+  const filename = path.resolve(__dirname, '../server.js');
+  const source = readFileSync(filename, 'utf8');
+  const appCreation = source.indexOf('const app = express();');
+  assert.ok(appCreation > 0);
+  const bootstrap = source.slice(0, appCreation);
+
+  async function observeBootstrap(env) {
+    const actions = [];
+    const dependencies = {
+      path,
+      dotenv: { config() {} },
+      mongoose: {
+        set: (option, value) => actions.push([option, value]),
+        connection: { readyState: 1, on: (event) => actions.push(event) },
+      },
+      './config/productionConfig': {
+        boolEnv: require('../config/productionConfig').boolEnv,
+        assertProductionConfig: () => ({ warnings: [] }),
+      },
+      './config/db': () => actions.push('connect'),
+      './config/seedAdmin': { seedAdminOnce: async () => actions.push('adminSeed') },
+      './config/seedTours': { seedToursOnce: async () => actions.push('tourSeed') },
+      './config/ensureIndexes': { ensureIndexesOnce: async () => actions.push('ensureIndexes') },
+    };
+    runInNewContext(bootstrap, {
+      __dirname: path.dirname(filename),
+      process: { env },
+      console: { log() {} },
+      require(id) {
+        if (id === './config/seedAdmin') actions.push('loadModels');
+        return dependencies[id] || {};
+      },
+      setInterval: () => actions.push('seedPoll'),
+    }, { filename });
+    await new Promise(resolve => setImmediate(resolve));
+    return actions;
+  }
+
+  assert.deepEqual(await observeBootstrap({ API_SKIP_DB_BOOTSTRAP: 'true' }), [
+    ['autoCreate', false], ['autoIndex', false], 'loadModels', 'connect',
+  ]);
+  assert.deepEqual(await observeBootstrap({}), [
+    'loadModels', 'connect', 'connected', 'adminSeed', 'ensureIndexes', 'seedPoll', 'tourSeed',
+  ]);
+});
 
 const createRes = () => {
   const headers = {};

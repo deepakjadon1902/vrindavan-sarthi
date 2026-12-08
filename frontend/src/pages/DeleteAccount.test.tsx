@@ -10,7 +10,7 @@ vi.mock('@/lib/api', () => ({
   withAuth: (token: string) => ({ headers: { Authorization: `Bearer ${token}` } }),
 }));
 
-vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false } }));
+vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'web', isNativePlatform: () => false } }));
 
 describe('DeleteAccount public request flow', () => {
   beforeEach(() => {

@@ -1,0 +1,16 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.vrindavansarthi.app",
+      "sha256_cert_fingerprints": [
+        "FC:AE:FC:D5:D7:65:DC:0B:F7:61:56:29:64:05:3C:BD:3F:4F:C7:39:63:C4:22:A0:51:79:66:8F:3F:A9:D9:F5",
+        "C8:D7:9D:93:4C:98:E5:2C:33:ED:B6:B7:23:85:4F:1E:FC:61:D7:56:82:98:10:E0:06:A5:40:E5:4E:1D:90:CD",
+        "16:6C:DF:0C:D8:80:DD:2B:8C:13:B8:6A:1E:E6:97:15:A4:6C:4E:28:58:F0:6C:2F:F6:AF:41:35:38:84:0E:9C"
+      ]
+    }
+  }
+]

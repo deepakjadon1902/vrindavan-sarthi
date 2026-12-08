@@ -1,10 +1,11 @@
+import { useNavigationDismiss } from '@/hooks/useNavigationDismiss';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import {
   LayoutDashboard, Hotel, BedDouble, LogOut, Menu, X, ClipboardList, CreditCard, Car,
   Bell, UserCog, Landmark, ShieldCheck, FileText, CalendarDays, QrCode,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useBookingStore } from '@/store/bookingStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { APP_LOGO_URL } from '@/lib/brand';
@@ -33,6 +34,8 @@ const PartnerLayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const closeSidebar = useCallback(() => setSidebarOpen(false), []);
+  useNavigationDismiss(sidebarOpen, closeSidebar);
 
   useEffect(() => {
     if (!token) return;
@@ -55,19 +58,25 @@ const PartnerLayout = () => {
   };
 
   return (
-    <div className="min-h-screen flex panel-shell">
+    <div className="app-viewport flex panel-shell">
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 w-64 panel-sidebar flex flex-col border-r border-brand-gold/20 transition-transform duration-300 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        id="partner-navigation"
+        aria-label="Partner navigation"
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 max-w-[calc(100%-3rem)] shrink-0 flex-col overflow-y-auto overscroll-y-contain border-r border-brand-gold/20 panel-sidebar lg:static lg:max-w-full lg:overflow-visible ${
+          sidebarOpen ? 'visible translate-x-0' : 'invisible -translate-x-full lg:visible lg:translate-x-0'
         }`}
       >
-        <div className="flex justify-center p-5 border-b border-brand-gold/20">
+        <div className="relative flex shrink-0 justify-center border-b border-brand-gold/20 p-4">
           <div className="flex items-center justify-center">
             <img src={APP_LOGO_URL} alt={settings.siteName} className="h-12 w-12 rounded-full object-cover border border-brand-gold/30" />
           </div>
+          <button type="button" aria-label="Close navigation" onClick={closeSidebar}
+            className="absolute right-2 top-2 inline-flex size-12 items-center justify-center rounded-lg text-white hover:bg-white/10 lg:hidden">
+            <X size={20} aria-hidden="true" />
+          </button>
         </div>
 
-        <nav className="flex-1 py-4 overflow-y-auto">
+        <nav className="flex-1 shrink-0 py-4">
           {sidebarLinks.map((link) => {
             const isActive = location.pathname === link.path;
             const isBookings = link.path === '/partner/bookings';
@@ -75,14 +84,15 @@ const PartnerLayout = () => {
               <Link
                 key={link.path}
                 to={link.path}
-                onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 px-6 py-3 font-body text-sm transition-colors ${
+                onClick={closeSidebar}
+                aria-current={isActive ? "page" : undefined}
+                className={`flex min-h-12 items-center gap-3 px-4 py-2 font-body text-sm transition-colors ${
                   isActive
                     ? 'bg-brand-gold text-brand-black border-r-2 border-white'
                     : 'text-white/70 hover:text-white hover:bg-white/10'
                 }`}
               >
-                <link.icon size={18} />
+                <link.icon size={18} className="shrink-0" aria-hidden="true" />
                 {link.name}
                 {isBookings && bookingCount > 0 && (
                   <span className="ml-auto bg-brand-saffron text-foreground text-[10px] font-bold px-1.5 py-0.5 rounded-full">{bookingCount}</span>
@@ -92,7 +102,7 @@ const PartnerLayout = () => {
           })}
         </nav>
 
-        <div className="p-4 border-t border-brand-gold/20">
+        <div className="shrink-0 p-4 border-t border-brand-gold/20">
           <div className="flex items-center gap-3 mb-3 px-2">
             <div className="w-8 h-8 rounded-full bg-brand-gold/20 flex items-center justify-center">
               <span className="text-brand-gold font-body text-xs font-bold">
@@ -106,7 +116,7 @@ const PartnerLayout = () => {
           </div>
           <button
             onClick={handleLogout}
-            className="flex items-center gap-2 w-full px-4 py-2 font-body text-xs text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+            className="flex min-h-12 items-center gap-2 w-full px-4 py-2 font-body text-xs text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
           >
             <LogOut size={14} />
             Sign Out
@@ -118,10 +128,10 @@ const PartnerLayout = () => {
 
       <div className="flex-1 flex flex-col min-w-0">
         <header className="panel-hero min-h-16 sm:min-h-20 border-b border-brand-gold/20 flex items-center justify-between gap-3 px-3 sm:px-4 lg:px-8">
-          <button onClick={() => setSidebarOpen(!sidebarOpen)} className="lg:hidden rounded-lg p-2 text-white hover:bg-white/10">
+          <button type="button" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle navigation" aria-expanded={sidebarOpen} aria-controls="partner-navigation" className="lg:hidden inline-flex size-12 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/10">
             {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
-          <h1 className="min-w-0 flex-1 truncate font-heading text-lg font-semibold text-white sm:text-2xl">
+          <h1 className="min-w-0 flex-1 [overflow-wrap:anywhere] font-heading text-lg font-semibold text-white sm:text-2xl">
             {sidebarLinks.find((l) => l.path === location.pathname)?.name || 'Partner'}
           </h1>
           <BookingAlarmManager
@@ -132,7 +142,7 @@ const PartnerLayout = () => {
             onNewBooking={() => void fetchPartnerBookings()}
           />
         </header>
-        <main className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-8">
+        <main className="min-w-0 flex-1 p-3 sm:p-4 lg:p-8">
           <AndroidApkDownloadPrompt role="partner" />
           {showApprovalGate ? (
             <div className="max-w-3xl bg-card border border-border rounded-xl p-6">

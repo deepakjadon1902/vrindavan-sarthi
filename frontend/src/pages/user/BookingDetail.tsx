@@ -647,7 +647,7 @@ const BookingDetail = () => {
               <span>My Bookings</span>
             </Link>
             <span>/</span>
-            <span className="font-mono text-foreground font-semibold">{booking.bookingId}</span>
+            <span className="min-w-0 font-mono text-foreground font-semibold [overflow-wrap:anywhere]">{booking.bookingId}</span>
           </nav>
 
           {/* Hero Header Card (Airbnb Style) */}
@@ -682,9 +682,9 @@ const BookingDetail = () => {
                 <div className="mt-2 flex flex-wrap items-center gap-3 font-body text-xs text-muted-foreground">
                   <button
                     onClick={copyBookingId}
-                    className="inline-flex items-center gap-1.5 font-mono font-medium hover:text-brand-crimson transition-colors"
+                    className="inline-flex min-h-12 max-w-full items-center gap-1.5 font-mono font-medium text-left hover:text-brand-crimson transition-colors"
                   >
-                    <span>ID: {booking.bookingId}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">ID: {booking.bookingId}</span>
                     {copiedId ? <Check size={12} className="text-brand-green" /> : <Copy size={12} />}
                   </button>
                   <span>•</span>
@@ -890,7 +890,7 @@ const BookingDetail = () => {
 
                   <div className="rounded-2xl border border-border/60 bg-[#faf8f5] p-4 sm:col-span-2">
                     <span className="text-muted-foreground block text-[11px] mb-1">Email Address</span>
-                    <span className="font-heading text-sm font-bold text-foreground flex items-center gap-2 break-all">
+                    <span className="font-heading text-sm font-bold text-foreground flex items-center gap-2 [overflow-wrap:anywhere]">
                       <Mail size={14} className="text-brand-gold" /> {customerEmail}
                     </span>
                   </div>

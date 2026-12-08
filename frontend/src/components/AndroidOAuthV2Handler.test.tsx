@@ -21,7 +21,10 @@ vi.mock('@capacitor/app', () => ({
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android' } }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
-vi.mock('@/store/authStore', () => ({ useAuthStore: { getState: () => ({ completeOAuth: mocks.completeOAuth }) } }));
+vi.mock('@/store/authStore', () => ({
+  getAndroidAuthRevision: () => 1,
+  useAuthStore: { getState: () => ({ completeOAuth: mocks.completeOAuth }) },
+}));
 vi.mock('@/lib/androidOAuthV2', () => ({
   ANDROID_OAUTH_CONFIG: { get enabled() { return mocks.enabled; }, callbackUrl: 'https://login.example.test/oauth/android/callback' },
   exchangeAndroidOAuthHandoff: vi.fn(),

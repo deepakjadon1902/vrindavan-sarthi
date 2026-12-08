@@ -1,7 +1,22 @@
 {
   "cleanUrls": false,
   "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/:path((?!\\.well-known(?:/|$)|auth/android/callback\\.html$).*)",
+      "has": [{ "type": "host", "value": "^vrindavansarthi\\.in$" }],
+      "destination": "https://www.vrindavansarthi.in/:path*",
+      "permanent": true
+    }
+  ],
   "headers": [
+    {
+      "source": "/auth/android/callback.html",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    },
     {
       "source": "/:file(robots.txt|sitemap.xml|sitemap-index.xml|sitemap-pages.xml|sitemap-products.xml|sitemap-tours.xml|sitemap-images.xml|manifest.webmanifest|favicon.ico|favicon.svg)",
       "headers": [
@@ -40,6 +55,7 @@
     { "source": "/favicon.svg", "destination": "/favicon.svg" },
     { "source": "/icons/:path*", "destination": "/icons/:path*" },
     { "source": "/assets/:path*", "destination": "/assets/:path*" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/auth/android/callback.html", "destination": "/auth/android/callback.html" },
+    { "source": "/((?!\\.well-known(?:/|$)).*)", "destination": "/index.html" }
   ]
 }

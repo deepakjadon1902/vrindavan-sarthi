@@ -3,10 +3,21 @@ import { Capacitor } from '@capacitor/core';
 import { startAndroidGoogleOAuth } from '@/lib/androidOAuthV2';
 import { startWebsiteGoogleOAuth } from '@/lib/oauthHandoff';
 
+let openingAndroidBrowser = false;
+
 export const startGoogleSignIn = async (redirect = '/') => {
   const platform = Capacitor.getPlatform();
   if (platform === 'android') {
-    await startAndroidGoogleOAuth(redirect, { openBrowser: (url) => Browser.open({ url }) });
+    if (openingAndroidBrowser) return;
+    openingAndroidBrowser = true;
+    try {
+      await startAndroidGoogleOAuth(redirect, {
+        restartPending: true,
+        openBrowser: (url) => Browser.open({ url }),
+      });
+    } finally {
+      openingAndroidBrowser = false;
+    }
     return;
   }
   if (Capacitor.isNativePlatform()) {

@@ -149,6 +149,7 @@ const createScenario = async (options = {}) => {
   const users = createMemoryUsers();
   let now = Date.now();
   let lastAuthorization = null;
+  let lastTokenRequest = null;
   let claims = null;
   let verificationError = false;
   const claimsByToken = new Map();
@@ -168,8 +169,9 @@ const createScenario = async (options = {}) => {
         url.searchParams.set('nonce', authOptions.nonce);
         return url.toString();
       },
-      async getToken({ code }) {
-        return { tokens: { id_token: `mock-id-token-${code}` } };
+      async getToken(request) {
+        lastTokenRequest = request;
+        return { tokens: { id_token: `mock-id-token-${request.code}` } };
       },
       async verifyIdToken({ idToken }) {
         if (verificationError) throw new Error('Mock signature verification failure');
@@ -235,6 +237,7 @@ const createScenario = async (options = {}) => {
     advance: (ms) => { now += ms; },
     getNow: () => now,
     getLastAuthorization: () => lastAuthorization,
+    getLastTokenRequest: () => lastTokenRequest,
   };
 };
 
@@ -256,6 +259,56 @@ const exchange = (scenario, code, body = {}) => fetch(`${scenario.origin}/api/au
   method: 'POST',
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ client: 'web', code, code_verifier: TEST_VERIFIER, ...body }),
+});
+
+test('Android partner login issues a provider PKCE challenge and accepts an approved linked partner', async (t) => {
+  const scenario = await createScenario({ configOverrides: { androidCallbackUrl: TEST_ANDROID_CALLBACK_URL } });
+  t.after(scenario.close);
+  const partner = await scenario.users.create({
+    name: 'Approved partner', email: 'approved@example.test', googleId: 'linked-partner', role: 'partner', partnerStatus: 'approved',
+  });
+  const start = await scenario.beginAndroid({ redirect_path: '/partner' });
+  scenario.setValidClaims(start.nonce, { sub: partner.googleId, email: partner.email });
+  const callback = await scenario.callback(start.state);
+  const authorization = scenario.getLastAuthorization();
+  const providerVerifier = scenario.getLastTokenRequest().codeVerifier;
+  assert.equal(authorization.code_challenge_method, 'S256');
+  assert.equal(authorization.code_challenge, pkceChallengeFromVerifier(providerVerifier));
+  assert.notEqual(providerVerifier, TEST_VERIFIER);
+  const { code, clientTransactionId } = androidHandoffFromCallback(callback);
+  const response = await exchange(scenario, code, { client: 'android', client_transaction_id: clientTransactionId });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.user.role, 'partner');
+  assert.equal(body.redirectPath, '/partner');
+});
+
+test('Android partner login cannot create an account or sign in a customer, unapproved partner, or admin', async (t) => {
+  const scenario = await createScenario({ configOverrides: { androidCallbackUrl: TEST_ANDROID_CALLBACK_URL } });
+  t.after(scenario.close);
+  const rejected = [
+    { role: 'user' },
+    { role: 'partner', partnerStatus: 'pending' },
+    { role: 'partner', partnerStatus: 'rejected' },
+    { role: 'partner', partnerStatus: 'approved', isSuspended: true },
+    { role: 'admin' },
+    {},
+  ];
+  for (const [index, account] of rejected.entries()) {
+    const email = `account-${index}@example.test`;
+    const sub = `subject-${index}`;
+    if (account.role) await scenario.users.create({ ...account, email, googleId: sub });
+    const start = await scenario.beginAndroid({
+      redirect_path: '/partner',
+      client_transaction_id: Buffer.alloc(32, index + 20).toString('base64url'),
+      role: 'admin',
+    });
+    scenario.setValidClaims(start.nonce, { sub, email });
+    const { code, url } = androidHandoffFromCallback(await scenario.callback(start.state));
+    assert.equal(code, null);
+    assert.equal(url.searchParams.get('error'), 'partner_account_required');
+  }
+  assert.equal(scenario.users.users.size, rejected.length - 1);
 });
 
 test('OAuth V2 config accepts fixed HTTPS callbacks and rejects malformed destinations', () => {

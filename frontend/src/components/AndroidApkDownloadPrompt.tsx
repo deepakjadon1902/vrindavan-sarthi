@@ -1,5 +1,6 @@
 import { Download, Smartphone, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 
 type Props = {
   role: 'admin' | 'partner';
@@ -8,11 +9,10 @@ type Props = {
 const APK_DOWNLOAD_URL = '/downloads/vrindavan-sarthi.apk';
 
 const isAndroidBrowser = () => {
-  if (typeof window === 'undefined') return false;
+  if (typeof window === 'undefined' || Capacitor.isNativePlatform()) return false;
   const ua = navigator.userAgent || '';
   const isAndroid = /Android/i.test(ua);
-  const isNativeApk = localStorage.getItem('vrs_native_apk') === '1' || sessionStorage.getItem('vrs_native_apk') === '1';
-  return isAndroid && !isNativeApk;
+  return isAndroid;
 };
 
 const AndroidApkDownloadPrompt = ({ role }: Props) => {
@@ -21,11 +21,20 @@ const AndroidApkDownloadPrompt = ({ role }: Props) => {
 
   useEffect(() => {
     if (!isAndroidBrowser()) return;
-    setVisible(localStorage.getItem(storageKey) !== 'yes');
+    try {
+      if (localStorage.getItem('vrs_native_apk') === '1' || sessionStorage.getItem('vrs_native_apk') === '1') return;
+      setVisible(localStorage.getItem(storageKey) !== 'yes');
+    } catch {
+      setVisible(true);
+    }
   }, [storageKey]);
 
   const dismiss = () => {
-    localStorage.setItem(storageKey, 'yes');
+    try {
+      localStorage.setItem(storageKey, 'yes');
+    } catch {
+      // Dismiss for this view even when browser storage is unavailable.
+    }
     setVisible(false);
   };
 
