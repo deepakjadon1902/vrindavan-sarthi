@@ -31,10 +31,10 @@ const nativeGrant = () => {
   return grantPlugin ??= registerPlugin<AuthSessionPlugin>('AuthSession');
 };
 
-const loadSecureStorage = async () => {
+const loadSecureStorage = () => {
   if (Capacitor.getPlatform() !== 'android') throw new Error('Android session storage is unavailable.');
-  const { SecureStorage } = await import('@aparajita/capacitor-secure-storage');
-  return SecureStorage;
+  // Capacitor plugin proxies synthesize a `then` method, so resolve the module instead of the proxy.
+  return import('@aparajita/capacitor-secure-storage');
 };
 
 let queue = Promise.resolve();
@@ -67,7 +67,7 @@ function parseSession(value: string | null, generation: string): Session | null 
 
 async function removeCredentials(keys: string[]): Promise<boolean> {
   try {
-    const secure = await loadSecureStorage();
+    const { SecureStorage: secure } = await loadSecureStorage();
     const results = await Promise.allSettled(keys.map(key => secure.remove(key)));
     // The Android implementation deletes the Keystore entry, or confirms it was absent.
     return results.every(result => result.status === 'fulfilled');
@@ -95,7 +95,7 @@ export const androidAuthStorage = {
         await removeCredentials([SESSION_KEY]);
         return null;
       }
-      const secure = await loadSecureStorage();
+      const { SecureStorage: secure } = await loadSecureStorage();
       return parseSession(await secure.getItem(SESSION_KEY), generation);
     } catch {
       return null;
@@ -105,7 +105,7 @@ export const androidAuthStorage = {
   save: (session: Session, isCurrent: () => boolean) => enqueue(async () => {
     if (!isCurrent()) return false;
     discardLegacyWebSession();
-    const secure = await loadSecureStorage();
+    const { SecureStorage: secure } = await loadSecureStorage();
     if (!isCurrent()) return false;
     const { generation } = await nativeGrant().revoke();
     if (!isCurrent()) return false;
@@ -129,7 +129,7 @@ export const androidAuthStorage = {
     if (!isCurrent()) return;
     const { generation, active } = await nativeGrant().read();
     if (!active) return;
-    const secure = await loadSecureStorage();
+    const { SecureStorage: secure } = await loadSecureStorage();
     const saved = parseSession(await secure.getItem(SESSION_KEY), generation);
     if (saved?.token === session.token && isCurrent()) {
       await secure.setItem(SESSION_KEY, JSON.stringify({ ...session, generation }));
@@ -146,7 +146,7 @@ export const androidAuthStorage = {
 
 // A pending browser exchange may only be resumed in the same durable session generation.
 export const openAndroidOAuthStorage = () => enqueue(async () => {
-  const secure = await loadSecureStorage();
+  const { SecureStorage: secure } = await loadSecureStorage();
   const { generation } = await nativeGrant().read();
   return {
     getItem: (key: string) => enqueue(async () => {

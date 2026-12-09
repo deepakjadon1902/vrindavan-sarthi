@@ -350,10 +350,18 @@ export const useAuthStore = isAndroid
   ? create<AuthState>()(createAuthState)
   : create<AuthState>()(persist(createAuthState, { name: 'vvs-auth' }));
 
+const ANDROID_SESSION_RESTORE_TIMEOUT_MS = 5000;
+
 export async function restoreAndroidAuth() {
   if (!isAndroid) return;
   const revision = authRevision;
-  const session = await androidAuthStorage.restore();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>(resolve => {
+    timeout = setTimeout(() => resolve(null), ANDROID_SESSION_RESTORE_TIMEOUT_MS);
+  });
+  // A stalled bridge must not block rendering or hydrate a session after startup has continued.
+  const session = await Promise.race([androidAuthStorage.restore(), deadline])
+    .finally(() => clearTimeout(timeout));
   if (session && authRevision === revision && !useAuthStore.getState().token) {
     useAuthStore.setState({ ...session, isAuthenticated: true });
   }

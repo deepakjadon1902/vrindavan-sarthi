@@ -13,7 +13,7 @@ const booking = {
 };
 type Role = 'user' | 'partner' | 'admin';
 
-async function installFixtures(page: Page, role?: Role) {
+async function installFixtures(page: Page, role?: Role, native = false) {
   const user = {
     id: 'test-actor',
     name: 'Responsive Test Account',
@@ -23,14 +23,39 @@ async function installFixtures(page: Page, role?: Role) {
     adminRole: role === 'admin' ? 'super_admin' : undefined,
     partnerStatus: role === 'partner' ? 'approved' : undefined,
   };
-  await page.addInitScript((actor) => {
+  await page.addInitScript(({ actor, native }) => {
+    if (native) {
+      const generation = 'test-generation';
+      const plugin = (name: string, ...methods: string[]) => ({
+        name, methods: methods.map(name => ({ name, rtype: 'promise' })),
+      });
+      Object.assign(window, {
+        androidBridge: {},
+        Capacitor: {
+          PluginHeaders: [
+            plugin('AuthSession', 'read'),
+            plugin('SecureStorage', 'internalGetItem', 'internalSetItem', 'internalRemoveItem'),
+          ],
+          nativePromise: async (name: string, method: string) => {
+            if (name === 'AuthSession' && method === 'read') return { generation, active: Boolean(actor.role) };
+            if (name === 'SecureStorage' && method === 'internalRemoveItem') return { success: false };
+            if (name === 'SecureStorage' && method === 'internalGetItem') {
+              return { data: JSON.stringify({ generation, user: actor, token: 'fixture' }) };
+            }
+            if (name === 'SecureStorage' && method === 'internalSetItem') return {};
+            throw new Error(`Unexpected test bridge call ${name}.${method}`);
+          },
+        },
+      });
+      return;
+    }
     if (actor.role && !localStorage.getItem('vvs-auth')) {
       localStorage.setItem('vvs-auth', JSON.stringify({
         state: { user: actor, token: 'fixture', isAuthenticated: true },
         version: 0,
       }));
     }
-  }, user);
+  }, { actor: user, native });
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith('/api/')) {
@@ -84,6 +109,35 @@ async function expectReachable(control: Locator) {
     const y = bounds.top + bounds.height / 2;
     return node.contains(document.elementFromPoint(x, y));
   })).toBe(true);
+}
+
+for (const [role, path] of [['guest', '/'], ['user', '/profile'], ['partner', '/partner/bookings'], ['admin', '/admin/bookings']] as const) {
+  test(`Android starts as ${role} with the Capacitor storage proxy`, async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await installFixtures(page, role === 'guest' ? undefined : role, true);
+    if (role === 'guest') await page.route('**/api/settings**', route => route.fulfill({ status: 503 }));
+    await page.setViewportSize({ width: 320, height: 520 });
+    await page.goto(path);
+    const customerLayout = role === 'guest' || role === 'user';
+    const content = customerLayout ? page.locator('main').first() : page.getByRole('button', { name: 'Toggle navigation' });
+    await expect(content).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Opening Vrindavan Sarthi/)).toHaveCount(0);
+    if (role !== 'guest') await expect(page.getByText(booking.bookingId, { exact: true }).first()).toBeVisible();
+    for (const width of [320, 393, 430]) {
+      await page.setViewportSize({ width, height: 520 });
+      await expect(content).toBeVisible();
+      await expectNoPageOverflow(page);
+      if (customerLayout) {
+        const logo = page.locator('nav img').first();
+        await expect(logo).toBeVisible();
+        const bounds = await logo.boundingBox();
+        expect(bounds?.width).toBe(40);
+        expect(bounds?.height).toBe(40);
+      }
+    }
+    expect(pageErrors).toEqual([]);
+  });
 }
 
 test('Recent Bookings retains long names, references and status across the width matrix', async ({ page }, testInfo) => {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   disk: new Map<string, string>(),
   grant: { generation: '', active: false },
-  secure: { getItem: vi.fn(), setItem: vi.fn(), remove: vi.fn(), removeItem: vi.fn() },
+  secure: { getItem: vi.fn(), setItem: vi.fn(), remove: vi.fn(), removeItem: vi.fn(), then: vi.fn() },
   bridge: { read: vi.fn(), activate: vi.fn(), revoke: vi.fn() },
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn() },
   toastError: vi.fn(),
@@ -57,6 +57,7 @@ describe('Android authentication persistence and logout', () => {
     mocks.secure.setItem.mockImplementation(async (name, value) => { mocks.disk.set(name, value); });
     mocks.secure.remove.mockImplementation(async name => mocks.disk.delete(name));
     mocks.secure.removeItem.mockImplementation(async name => { mocks.disk.delete(name); });
+    mocks.secure.then.mockImplementation((resolve) => resolve(null));
     mocks.api.post.mockResolvedValue(loginResponse());
   });
 
@@ -75,6 +76,29 @@ describe('Android authentication persistence and logout', () => {
     ({ useAuthStore } = await restart());
     expect(useAuthStore.getState().token).toBeNull();
     expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(mocks.secure.then).not.toHaveBeenCalled();
+  });
+
+  it('finishes startup signed out when the native read stalls and ignores a late session', async () => {
+    const { useAuthStore } = await restart();
+    await useAuthStore.getState().login(credentials);
+    vi.resetModules();
+    const store = await import('@/store/authStore');
+    const read = deferred<string | null>();
+    mocks.secure.getItem.mockReturnValueOnce(read.promise);
+    vi.useFakeTimers();
+    try {
+      const restoring = store.restoreAndroidAuth();
+      await vi.advanceTimersByTimeAsync(5000);
+      await restoring;
+      expect(store.useAuthStore.getState()).toMatchObject({ token: null, user: null, isAuthenticated: false });
+
+      read.resolve(mocks.disk.get(key) ?? null);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.useAuthStore.getState()).toMatchObject({ token: null, user: null, isAuthenticated: false });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('rejects both legacy migration sources on upgrade and accepts a fresh sign-in', async () => {
