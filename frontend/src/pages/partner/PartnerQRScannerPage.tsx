@@ -7,7 +7,7 @@ interface PartnerQRScannerPageProps {
 
 export const PartnerQRScannerPage: React.FC<PartnerQRScannerPageProps> = ({ isAdmin = false }) => {
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="partner-screen p-4 sm:p-6 lg:p-8">
       <QRCheckInScanner isAdmin={isAdmin} />
     </div>
   );

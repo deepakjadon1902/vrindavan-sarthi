@@ -32,6 +32,52 @@ const acceptedPropertyTermsSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const pricingSnapshotSchema = new mongoose.Schema(
+  {
+    quoteId: String,
+    quotedAt: Date,
+    quoteExpiresAt: Date,
+    currency: { type: String, default: 'INR' },
+    ratePlanId: { type: mongoose.Schema.Types.ObjectId, ref: 'RatePlan' },
+    ratePlanName: String,
+    ratePlanCode: String,
+    nights: Number,
+    roomQuantity: Number,
+    baseAmount: { type: Number, default: 0 },
+    taxPercent: { type: Number, default: 0 },
+    taxAmount: { type: Number, default: 0 },
+    checkoutSubtotal: { type: Number, default: 0 },
+    convenienceFeePercent: { type: Number, default: 0 },
+    convenienceFeeAmount: { type: Number, default: 0 },
+    totalAmount: { type: Number, default: 0 },
+    payableAmount: { type: Number, default: 0 },
+    balanceAmount: { type: Number, default: 0 },
+    paymentOption: { type: String, enum: ['advance_30', 'full_100'], default: 'advance_30' },
+    nightlyBreakdown: [{
+      date: Date,
+      ratePlanId: { type: mongoose.Schema.Types.ObjectId, ref: 'RatePlan' },
+      price: { type: Number, default: 0 },
+      quantity: { type: Number, default: 1 },
+      amount: { type: Number, default: 0 },
+      source: { type: String, default: '' },
+    }],
+  },
+  { _id: false }
+);
+
+const paymentOrderHistorySchema = new mongoose.Schema(
+  {
+    orderId: String,
+    paymentId: String,
+    status: String,
+    amountPaise: Number,
+    currency: String,
+    recordedAt: { type: Date, default: Date.now },
+    reason: String,
+  },
+  { _id: false }
+);
+
 const bookingSchema = new mongoose.Schema({
   bookingId: { type: String, unique: true },
   displayBookingId: { type: String, index: true },
@@ -143,6 +189,7 @@ const bookingSchema = new mongoose.Schema({
   balanceAmount: { type: Number, default: 0 },
   balance_at_property: { type: Number, default: 0 },
   advancePercent: { type: Number, default: 30 },
+  pricingSnapshot: { type: pricingSnapshotSchema, default: null },
   paymentOption: { type: String, enum: ['advance_30', 'full_100'], default: 'advance_30' },
   platformCommissionPercent: { type: Number, default: 0 },
   commission_rate: { type: Number, default: 0 },
@@ -159,7 +206,7 @@ const bookingSchema = new mongoose.Schema({
   hotel_invoice_number: String,
   invoiceSentAt: Date,
   paymentMethod: { type: String, enum: ['online', 'doorstep'], default: 'online' },
-  paymentStatus: { type: String, enum: ['pending', 'paid', 'failed', 'expired', 'not_required'], default: 'pending' },
+  paymentStatus: { type: String, enum: ['pending', 'paid', 'failed', 'expired', 'reconciliation_required', 'not_required'], default: 'pending' },
   bookingStatus: {
     type: String,
     enum: [
@@ -210,6 +257,7 @@ const bookingSchema = new mongoose.Schema({
   paymentProvider: { type: String, enum: ['manual_upi', 'razorpay'], default: 'manual_upi', index: true },
   razorpayOrderId: { type: String, index: true },
   razorpayPaymentId: { type: String, index: true },
+  paymentOrderHistory: { type: [paymentOrderHistorySchema], default: [] },
   razorpaySignature: String,
   razorpayStatus: String,
   razorpayWebhookEventIds: [{ type: String }],

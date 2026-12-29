@@ -12,12 +12,11 @@ import {
   resumePendingAndroidOAuth,
   startAndroidGoogleOAuth,
   writePendingAndroidOAuth,
-  type AndroidOAuthConfig,
   type AndroidOAuthSecureStorage,
   type PendingAndroidOAuth,
   PENDING_STORAGE_KEY,
 } from './androidOAuthV2';
-import { resolveAndroidOAuthConfig } from './androidOAuthConfig';
+import { resolveAndroidOAuthConfig, type AndroidOAuthConfig } from './androidOAuthConfig';
 
 const cryptoApi = webcrypto as unknown as Crypto;
 const config: AndroidOAuthConfig = resolveAndroidOAuthConfig(

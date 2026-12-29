@@ -1,10 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useNavigationDismiss } from '@/hooks/useNavigationDismiss';
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, User, LogOut, ChevronDown, Hotel, MessageCircle, Phone, ShieldCheck, Heart } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '@/store/authStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { APP_LOGO_URL, COMPANY_NAME, COMPANY_PHONE, COMPANY_PHONE_DIGITS } from '@/lib/brand';
+import { resolveBackendAssetUrl } from '@/lib/api';
 
 interface NavLinkItem {
   name: string;
@@ -25,11 +27,20 @@ const navLinks: NavLinkItem[] = [
 const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const closeMobileMenu = useCallback(() => setMobileOpen(false), []);
+  useNavigationDismiss(mobileOpen, closeMobileMenu);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, user, logout } = useAuthStore();
   const { shopEnabled } = useSettingsStore((s) => s.settings);
+  const avatarUrl = user?.avatar || user?.profilePicture ? resolveBackendAssetUrl(user.avatar || user.profilePicture) : '';
+  const avatarInitial = user?.name?.trim().charAt(0).toUpperCase() || 'U';
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarUrl]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
@@ -72,14 +83,14 @@ const Navbar = () => {
   return (
     <>
       <nav
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-200 border-b ${
+        className={`fixed top-0 left-0 right-0 z-50 border-b border-[var(--color-border)] bg-white/95 backdrop-blur-md transition-shadow duration-200 ${
           scrolled
-            ? 'bg-white/95 backdrop-blur-md border-neutral-200 shadow-[0_2px_12px_rgba(0,0,0,0.06)]'
-            : 'bg-white/95 backdrop-blur-md border-neutral-200/70'
+            ? 'shadow-[var(--shadow-card)]'
+            : ''
         }`}
       >
-        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 sm:h-20 items-center justify-between gap-4">
+        <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8">
+          <div className="flex h-16 xl:h-[72px] items-center justify-between gap-3">
             {/* Brand Logo & Name */}
             <Link to="/" className="group flex items-center gap-3 shrink-0" aria-label={COMPANY_NAME}>
               <img
@@ -89,36 +100,35 @@ const Navbar = () => {
                 height={44}
                 loading="eager"
                 decoding="async"
-                fetchPriority="high"
-                className="h-10 w-10 sm:h-11 sm:w-11 rounded-full border border-amber-500/30 object-cover shadow-sm transition-transform duration-200 group-hover:scale-105"
+                className="h-10 w-10 xl:h-11 xl:w-11 rounded-full border border-[var(--color-accent)]/50 object-cover shadow-sm transition-transform duration-200 group-hover:scale-105"
               />
               <div className="flex flex-col">
-                <span className="font-brand text-lg sm:text-xl font-bold tracking-tight text-slate-900 group-hover:text-amber-800 transition-colors">
+                <span className="font-brand text-lg sm:text-xl font-bold tracking-tight text-[var(--color-text-primary)] group-hover:text-[var(--color-primary)] transition-colors">
                   {COMPANY_NAME}
                 </span>
-                <span className="hidden sm:inline font-body text-[10px] font-semibold text-slate-400 tracking-wider uppercase">
+                <span className="hidden sm:inline font-ui text-[10px] font-semibold text-[var(--color-text-secondary)] tracking-wider uppercase">
                   Braj Pilgrimage Stays & Yatras
                 </span>
               </div>
             </Link>
 
             {/* Desktop Navigation Links — Natural, balanced text links (NOT in a giant pill container) */}
-            <div className="hidden xl:flex items-center gap-2">
+            <div className="hidden xl:flex items-center gap-1">
               {navLinks.map((link) => {
                 const active = isCurrentActive(link.path);
                 return (
                   <Link
                     key={link.path}
                     to={link.path}
-                    className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-body text-sm font-semibold transition-all duration-150 ${
+                    className={`relative inline-flex min-h-12 items-center gap-1.5 rounded-[var(--radius-small)] px-3 font-ui text-[14px] font-medium transition-colors duration-150 ${
                       active
-                        ? 'text-slate-900 font-bold bg-neutral-100'
-                        : 'text-neutral-600 hover:text-slate-900 hover:bg-neutral-50'
+                        ? 'bg-[var(--color-primary-soft)] font-semibold text-[var(--color-primary)]'
+                        : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-primary)]'
                     }`}
                   >
                     <span>{link.name}</span>
                     {link.badge && (
-                      <span className="rounded-full bg-amber-100/80 px-1.5 py-0.2 text-[10px] font-bold text-amber-900">
+                      <span className="rounded-full bg-[var(--gold-100)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--color-accent-text)]">
                         {link.badge}
                       </span>
                     )}
@@ -134,17 +144,17 @@ const Navbar = () => {
                 href={`https://wa.me/${COMPANY_PHONE_DIGITS}?text=Jai%20Shree%20Krishna!%20Need%20guidance%20with%20Braj%20stay.`}
                 target="_blank"
                 rel="noreferrer"
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-body text-xs font-semibold text-emerald-800 hover:bg-emerald-50 transition-colors"
+                className="hidden sm:inline-flex min-h-12 items-center gap-1.5 rounded-[var(--radius-small)] px-3 font-ui text-xs font-semibold text-[var(--color-primary)] hover:bg-[var(--color-primary-soft)] transition-colors"
                 title="24/7 WhatsApp Pilgrimage Support"
               >
-                <MessageCircle size={15} className="text-emerald-600 fill-emerald-600/20" />
+                <MessageCircle size={15} className="text-[var(--color-primary)] fill-[var(--color-primary-soft)]" />
                 <span className="hidden md:inline">24/7 Help</span>
               </a>
 
               {/* My Bookings link */}
               <Link
                 to="/bookings"
-                className="hidden sm:inline-flex items-center rounded-full px-3 py-1.5 font-body text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-900 hover:bg-neutral-50 transition-colors"
+                className="hidden sm:inline-flex min-h-12 items-center rounded-[var(--radius-small)] px-3 font-ui text-xs sm:text-sm font-medium text-[var(--color-text-primary)] hover:text-[var(--color-primary)] hover:bg-[var(--color-surface-muted)] transition-colors"
               >
                 My Bookings
               </Link>
@@ -154,14 +164,23 @@ const Navbar = () => {
                 <button
                   type="button"
                   onClick={() => setDropdownOpen(!dropdownOpen)}
-                  className="flex items-center gap-2.5 rounded-full border border-neutral-300 bg-white py-1.5 pl-3 pr-2 shadow-sm hover:shadow-md transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                  className="flex min-h-12 min-w-12 items-center gap-2.5 rounded-full border border-[var(--color-border)] bg-white py-1.5 pl-3 pr-2 shadow-sm hover:shadow-md transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
                   aria-label="User navigation menu"
                   aria-expanded={dropdownOpen}
                 >
                   <Menu size={16} className="text-slate-600" />
                   {isAuthenticated && user ? (
-                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-white font-body text-xs font-bold">
-                      {user.name.charAt(0).toUpperCase()}
+                    <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-slate-900 text-white font-body text-xs font-bold">
+                      {avatarUrl && !avatarFailed ? (
+                        <img
+                          src={avatarUrl}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          onError={() => setAvatarFailed(true)}
+                        />
+                      ) : (
+                        avatarInitial
+                      )}
                     </div>
                   ) : (
                     <div className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral-100 text-slate-500">
@@ -181,10 +200,24 @@ const Navbar = () => {
                     >
                       {isAuthenticated && user ? (
                         <>
-                          <div className="px-4 py-2 border-b border-neutral-100">
-                            <p className="font-body text-xs text-slate-400">Signed in as</p>
-                            <p className="font-body text-sm font-bold text-slate-900 truncate">{user.name}</p>
-                            <p className="font-body text-[11px] text-slate-400 truncate">{user.phone || user.email}</p>
+                          <div className="flex items-center gap-3 px-4 py-3 border-b border-neutral-100">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-900 text-white font-body text-sm font-bold">
+                              {avatarUrl && !avatarFailed ? (
+                                <img
+                                  src={avatarUrl}
+                                  alt=""
+                                  className="h-full w-full object-cover"
+                                  onError={() => setAvatarFailed(true)}
+                                />
+                              ) : (
+                                avatarInitial
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-body text-xs text-slate-400">Signed in as</p>
+                              <p className="font-body text-sm font-bold text-slate-900 truncate">{user.name}</p>
+                              <p className="font-body text-[11px] text-slate-400 truncate">{user.phone || user.email}</p>
+                            </div>
                           </div>
 
                           <div className="py-1">
@@ -268,10 +301,22 @@ const Navbar = () => {
                               Find my booking
                             </Link>
                             <Link
-                              to="/register?role=partner"
+                              to="/register?role=partner&businessType=hotel"
                               className="flex items-center px-4 py-2 font-body text-sm font-medium text-slate-700 hover:bg-neutral-50 transition-colors"
                             >
-                              List your property
+                              Become a Hotel Partner
+                            </Link>
+                            <Link
+                              to="/register?role=partner&businessType=cab"
+                              className="flex items-center px-4 py-2 font-body text-sm font-medium text-slate-700 hover:bg-neutral-50 transition-colors"
+                            >
+                              Become a Cab Partner
+                            </Link>
+                            <Link
+                              to="/login?staff=1&role=partner"
+                              className="flex items-center px-4 py-2 font-body text-sm font-medium text-slate-700 hover:bg-neutral-50 transition-colors"
+                            >
+                              Partner Login
                             </Link>
                             <Link
                               to="/contact"
@@ -291,7 +336,7 @@ const Navbar = () => {
               <button
                 type="button"
                 onClick={() => setMobileOpen(!mobileOpen)}
-                className="xl:hidden inline-flex items-center justify-center rounded-full p-2 text-slate-700 hover:bg-neutral-100 transition-colors"
+                className="xl:hidden inline-flex h-12 w-12 items-center justify-center rounded-full text-[var(--color-text-primary)] hover:bg-[var(--color-surface-muted)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
                 aria-label="Toggle mobile menu"
               >
                 {mobileOpen ? <X size={22} /> : <Menu size={22} />}
@@ -309,7 +354,7 @@ const Navbar = () => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm xl:hidden"
+            className="fixed inset-0 z-[60] bg-[var(--green-800)]/40 backdrop-blur-sm xl:hidden"
             onClick={() => setMobileOpen(false)}
           >
             <motion.div
@@ -317,7 +362,7 @@ const Navbar = () => {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-              className="absolute right-0 top-0 bottom-0 w-4/5 max-w-sm bg-white p-6 shadow-2xl flex flex-col justify-between overflow-y-auto"
+              className="absolute right-0 top-0 bottom-0 w-4/5 max-w-sm bg-white p-4 sm:p-6 shadow-2xl flex flex-col overflow-y-auto overscroll-y-contain pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
               onClick={(e) => e.stopPropagation()}
             >
               <div>
@@ -335,7 +380,7 @@ const Navbar = () => {
                   </div>
                   <button
                     onClick={() => setMobileOpen(false)}
-                    className="rounded-full p-2 text-slate-400 hover:bg-neutral-100"
+                    className="flex h-12 w-12 items-center justify-center rounded-full text-slate-400 hover:bg-neutral-100"
                     aria-label="Close menu"
                   >
                     <X size={20} />
@@ -352,7 +397,7 @@ const Navbar = () => {
                       <Link
                         key={link.path}
                         to={link.path}
-                        className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 font-body text-sm font-semibold transition-colors ${
+                        className={`flex min-h-12 items-center justify-between rounded-xl px-3.5 py-2.5 font-body text-sm font-semibold transition-colors ${
                           active
                             ? 'bg-neutral-100 text-slate-900 font-bold'
                             : 'text-slate-700 hover:bg-neutral-50'
@@ -373,16 +418,39 @@ const Navbar = () => {
                   <p className="px-3 pb-1 font-body text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                     Account & Trips
                   </p>
+                  {isAuthenticated && user && (
+                    <Link
+                      to="/profile"
+                      className="flex min-h-12 items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-neutral-50"
+                    >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-900 text-white font-body text-sm font-bold">
+                        {avatarUrl && !avatarFailed ? (
+                          <img
+                            src={avatarUrl}
+                            alt=""
+                            className="h-full w-full object-cover"
+                            onError={() => setAvatarFailed(true)}
+                          />
+                        ) : (
+                          avatarInitial
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate font-body text-sm font-bold text-slate-900">{user.name}</p>
+                        <p className="truncate font-body text-[11px] text-slate-400">View profile</p>
+                      </div>
+                    </Link>
+                  )}
                   <Link
                     to="/bookings"
-                    className="flex items-center px-3.5 py-2 font-body text-sm font-semibold text-slate-700 hover:bg-neutral-50 rounded-xl"
+                    className="flex min-h-12 items-center px-3.5 py-2 font-body text-sm font-semibold text-slate-700 hover:bg-neutral-50 rounded-xl"
                   >
                     My Bookings
                   </Link>
                   {isAuthenticated && (
                     <Link
                       to="/profile"
-                      className="flex items-center px-3.5 py-2 font-body text-sm font-semibold text-slate-700 hover:bg-neutral-50 rounded-xl"
+                      className="flex min-h-12 items-center px-3.5 py-2 font-body text-sm font-semibold text-slate-700 hover:bg-neutral-50 rounded-xl"
                     >
                       Profile Settings
                     </Link>
@@ -390,7 +458,7 @@ const Navbar = () => {
                   {isAuthenticated && user?.role === 'partner' && (
                     <Link
                       to="/partner"
-                      className="flex items-center px-3.5 py-2 font-body text-sm font-semibold text-amber-800 hover:bg-amber-50 rounded-xl"
+                      className="flex min-h-12 items-center px-3.5 py-2 font-body text-sm font-semibold text-amber-800 hover:bg-amber-50 rounded-xl"
                     >
                       Partner Portal
                     </Link>
@@ -398,12 +466,29 @@ const Navbar = () => {
                   {isAuthenticated && user?.role === 'admin' && (
                     <Link
                       to="/admin"
-                      className="flex items-center px-3.5 py-2 font-body text-sm font-semibold text-brand-crimson hover:bg-red-50 rounded-xl"
+                      className="flex min-h-12 items-center px-3.5 py-2 font-body text-sm font-semibold text-brand-crimson hover:bg-red-50 rounded-xl"
                     >
                       Admin Panel
                     </Link>
                   )}
                 </div>
+
+                {!isAuthenticated && (
+                  <div className="border-t border-neutral-100 py-3 space-y-1">
+                    <p className="px-3 pb-1 font-body text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                      Partner access
+                    </p>
+                    <Link to="/register?role=partner&businessType=hotel" className="flex min-h-12 items-center rounded-xl px-3.5 py-2.5 font-body text-sm font-semibold text-slate-700 hover:bg-neutral-50">
+                      Become a Hotel Partner
+                    </Link>
+                    <Link to="/register?role=partner&businessType=cab" className="flex min-h-12 items-center rounded-xl px-3.5 py-2.5 font-body text-sm font-semibold text-slate-700 hover:bg-neutral-50">
+                      Become a Cab Partner
+                    </Link>
+                    <Link to="/login?staff=1&role=partner" className="flex min-h-12 items-center rounded-xl px-3.5 py-2.5 font-body text-sm font-semibold text-amber-800 hover:bg-amber-50">
+                      Partner Login
+                    </Link>
+                  </div>
+                )}
               </div>
 
               <div className="pt-4 border-t border-neutral-100 space-y-2">
@@ -411,7 +496,7 @@ const Navbar = () => {
                   href={`https://wa.me/${COMPANY_PHONE_DIGITS}?text=Jai%20Shree%20Krishna!%20Need%20help.`}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center justify-center gap-2 w-full rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 font-body text-sm font-bold text-emerald-800"
+                  className="flex min-h-12 items-center justify-center gap-2 w-full rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 font-body text-sm font-bold text-emerald-800"
                 >
                   <MessageCircle size={18} className="text-emerald-600" />
                   WhatsApp Support (24/7)
@@ -420,7 +505,7 @@ const Navbar = () => {
                 {isAuthenticated ? (
                   <button
                     onClick={handleLogout}
-                    className="flex items-center justify-center gap-2 w-full rounded-xl border border-neutral-200 px-4 py-2.5 font-body text-sm font-semibold text-rose-600 hover:bg-rose-50"
+                    className="flex min-h-12 items-center justify-center gap-2 w-full rounded-xl border border-neutral-200 px-4 py-2.5 font-body text-sm font-semibold text-rose-600 hover:bg-rose-50"
                   >
                     <LogOut size={16} />
                     Sign Out
@@ -428,7 +513,7 @@ const Navbar = () => {
                 ) : (
                   <Link
                     to="/login"
-                    className="flex items-center justify-center gap-2 w-full rounded-xl bg-slate-900 px-4 py-2.5 font-body text-sm font-bold text-white shadow-sm"
+                    className="flex min-h-12 items-center justify-center gap-2 w-full rounded-xl bg-slate-900 px-4 py-2.5 font-body text-sm font-bold text-white shadow-sm"
                   >
                     <User size={16} />
                     Login / Sign Up

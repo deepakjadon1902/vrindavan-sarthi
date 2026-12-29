@@ -5,7 +5,27 @@ import fs from "node:fs";
 import { resolveApiBaseUrl } from "./src/lib/apiBaseUrl";
 import { resolveAndroidOAuthConfig } from "./src/lib/androidOAuthConfig";
 
-const androidReleaseMarker = "vrs-android-production-api-v1";
+const androidReleaseMarker = "vrs-android-production-api-v2";
+
+const androidAssets = (): Plugin => ({
+  name: "android-packaged-assets",
+  apply: "build",
+  // Without viewport-fit=cover, SystemBars keeps the WebView inside the native insets
+  // even on WebViews that can pass system bar insets through to CSS.
+  transformIndexHtml(html) {
+    return html.replace(", viewport-fit=cover", "");
+  },
+  writeBundle(output) {
+    if (!output.dir) this.error("The Android build requires an asset output directory.");
+    const publicDir = path.resolve(__dirname, "public");
+    fs.cpSync(publicDir, output.dir, {
+      recursive: true,
+      filter(source) {
+        return !/\.apk$/i.test(source) && source !== path.join(publicDir, "android-app-update.json");
+      },
+    });
+  },
+});
 
 const buildModeMarker = (mode: string): Plugin => ({
   name: "android-release-build-mode-marker",
@@ -60,7 +80,7 @@ export default defineConfig(({ mode }) => {
       throw new Error("Android OAuth cannot be enabled until its verified App Link host and path match the configured callback.");
     }
   }
-  const proxyTarget = env.VITE_API_PROXY_TARGET || env.VITE_BACKEND_URL || "http://localhost:5001";
+  const proxyTarget = env.VITE_API_PROXY_TARGET || env.VITE_BACKEND_URL || "http://127.0.0.1:5001";
   const devPort = Number(env.VITE_DEV_PORT || 8081);
 
   return {
@@ -86,8 +106,9 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    plugins: [react(), buildModeMarker(mode)],
+    plugins: [react(), buildModeMarker(mode), ...(mode === "android" ? [androidAssets()] : [])],
     build: {
+      ...(mode === "android" ? { outDir: "dist-android", copyPublicDir: false } : {}),
       sourcemap: false,
       chunkSizeWarningLimit: 900,
       rollupOptions: {

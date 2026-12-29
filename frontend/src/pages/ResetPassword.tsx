@@ -3,6 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import axios from 'axios';
+import { ArrowLeft } from 'lucide-react';
+import { APP_LOGO_URL } from '@/lib/brand';
 
 const getApiErrorMessage = (err: unknown, fallback: string) => {
   if (axios.isAxiosError(err)) {
@@ -45,15 +47,25 @@ const ResetPassword = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-16 bg-background">
-      <div className="w-full max-w-md bg-card border border-border rounded-2xl p-6">
-        <h1 className="font-heading text-2xl font-semibold text-foreground">Reset Password</h1>
+    <div className="phase4-auth app-viewport flex items-start justify-center px-4 py-5 sm:items-center sm:py-10">
+      <div className="phase4-auth-card w-full max-w-md p-5 sm:p-7">
+        <Link to="/login" className="mb-6 inline-flex min-h-11 items-center gap-2 font-body text-sm font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-primary)]">
+          <ArrowLeft size={16} aria-hidden="true" /> Back to login
+        </Link>
+        <div className="mb-5 flex items-center gap-3">
+          <img src={APP_LOGO_URL} alt="Vrindavan Sarthi" className="size-11 rounded-full border border-brand-gold/30 object-cover" />
+          <div>
+            <p className="font-brand text-sm text-brand-gold">Vrindavan Sarthi</p>
+            <p className="font-body text-xs text-muted-foreground">Secure account recovery</p>
+          </div>
+        </div>
+        <h1 className="font-body text-2xl font-bold text-foreground">Reset Password</h1>
         <p className="font-body text-sm text-muted-foreground mt-1">Set a new password for your account.</p>
 
         <form onSubmit={handleReset} className="mt-6 space-y-4">
           <div>
-            <label className="font-body text-sm font-medium text-foreground mb-1.5 block">New Password</label>
-            <input
+            <label htmlFor="reset-1" className="font-body text-sm font-medium text-foreground mb-1.5 block">New Password</label>
+            <input id="reset-1" name="reset-1" autoComplete="new-password"
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
@@ -62,8 +74,8 @@ const ResetPassword = () => {
             />
           </div>
           <div>
-            <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Confirm Password</label>
-            <input
+            <label htmlFor="reset-2" className="font-body text-sm font-medium text-foreground mb-1.5 block">Confirm Password</label>
+            <input id="reset-2" name="reset-2" autoComplete="new-password"
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}

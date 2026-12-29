@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react';
 import { resolveBackendAssetUrl } from '@/lib/api';
+import OptimizedImage from '@/components/shared/OptimizedImage';
 
 interface ImageCarouselProps {
   images: string[];
@@ -27,11 +28,19 @@ const ImageCarousel = ({
   heightClass = 'aspect-[4/3] h-auto min-h-[220px] max-h-[320px] sm:aspect-[16/10] sm:min-h-[260px] sm:max-h-[360px] lg:max-h-[400px]',
   showThumbnails = true,
 }: ImageCarouselProps) => {
-  const safe = (images && images.length > 0 ? images : ['/placeholder.svg']).map((img) => resolveBackendAssetUrl(img) || '/placeholder.svg');
+  const safe = useMemo(
+    () => (images && images.length > 0 ? images : ['/placeholder.svg']).map((img) => resolveBackendAssetUrl(img) || '/placeholder.svg'),
+    [images],
+  );
   const [active, setActive] = useState(0);
   const [hovering, setHovering] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
+  const touchStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    setActive((current) => Math.min(current, Math.max(0, safe.length - 1)));
+  }, [safe.length]);
 
   // Auto-advance when not hovering
   useEffect(() => {
@@ -44,17 +53,22 @@ const ImageCarousel = ({
     };
   }, [hovering, safe.length, intervalMs]);
 
-  // Hover-driven slide swap (mouse X position determines slide)
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (safe.length <= 1 || !containerRef.current) return;
-    const { left, width } = containerRef.current.getBoundingClientRect();
-    const ratio = Math.min(0.999, Math.max(0, (e.clientX - left) / width));
-    const idx = Math.floor(ratio * safe.length);
-    if (idx !== active) setActive(idx);
-  };
-
   const prev = () => setActive((i) => (i - 1 + safe.length) % safe.length);
   const next = () => setActive((i) => (i + 1) % safe.length);
+
+  const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    touchStartX.current = event.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (touchStartX.current === null || safe.length <= 1) return;
+    const endX = event.changedTouches[0]?.clientX ?? touchStartX.current;
+    const delta = endX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(delta) < 40) return;
+    if (delta < 0) next();
+    else prev();
+  };
 
   return (
     <div className="space-y-3">
@@ -62,12 +76,15 @@ const ImageCarousel = ({
         ref={containerRef}
         onMouseEnter={() => setHovering(true)}
         onMouseLeave={() => setHovering(false)}
-        onMouseMove={handleMouseMove}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        role="region"
+        aria-label={`${alt} photo gallery`}
         className={`relative w-full ${heightClass} overflow-hidden rounded-2xl premium-surface group`}
       >
         {/* Slides */}
         {safe.map((src, i) => (
-          <img
+          <OptimizedImage
             key={i}
             src={src}
             alt={`${alt} ${i + 1}`}
@@ -80,7 +97,7 @@ const ImageCarousel = ({
             className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ease-out ${
               i === active ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
             }`}
-            onError={(e) => ((e.target as HTMLImageElement).src = '/placeholder.svg')}
+            fallbackSrc="/placeholder.svg"
           />
         ))}
 
@@ -100,7 +117,7 @@ const ImageCarousel = ({
               type="button"
               onClick={prev}
               aria-label="Previous image"
-              className="premium-icon-button absolute left-3 top-1/2 h-10 w-10 -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-100"
+              className="premium-icon-button absolute left-3 top-1/2 h-11 w-11 -translate-y-1/2 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
             >
               <ChevronLeft size={18} />
             </button>
@@ -108,7 +125,7 @@ const ImageCarousel = ({
               type="button"
               onClick={next}
               aria-label="Next image"
-              className="premium-icon-button absolute right-3 top-1/2 h-10 w-10 -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-100"
+              className="premium-icon-button absolute right-3 top-1/2 h-11 w-11 -translate-y-1/2 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
             >
               <ChevronRight size={18} />
             </button>
@@ -117,7 +134,7 @@ const ImageCarousel = ({
 
         {/* Counter */}
         {safe.length > 1 && (
-          <div className="absolute top-3 right-3 rounded-full border border-white/60 bg-white/95 px-3 py-1 font-body text-xs font-semibold text-foreground shadow-sm">
+          <div aria-live="polite" aria-label="Image position" className="absolute top-3 right-3 rounded-full border border-white/60 bg-white/95 px-3 py-1 font-body text-xs font-semibold text-foreground shadow-sm">
             {active + 1} / {safe.length}
           </div>
         )}
@@ -131,6 +148,7 @@ const ImageCarousel = ({
                 type="button"
                 onClick={() => setActive(i)}
                 aria-label={`Go to image ${i + 1}`}
+                aria-current={i === active ? 'true' : undefined}
                 className={`h-1.5 rounded-full transition-all ${
                   i === active ? 'w-6 bg-brand-gold' : 'w-1.5 bg-primary-foreground/70'
                 }`}
@@ -148,11 +166,13 @@ const ImageCarousel = ({
               key={i}
               type="button"
               onClick={() => setActive(i)}
-              className={`relative h-14 w-[4.5rem] flex-shrink-0 overflow-hidden rounded-xl border bg-white transition-all ${
+              aria-label={`Show image ${i + 1}`}
+              aria-current={i === active ? 'true' : undefined}
+              className={`relative h-14 min-w-[4.5rem] flex-shrink-0 overflow-hidden rounded-xl border bg-white transition-all ${
                 i === active ? 'border-brand-gold ring-2 ring-brand-gold/40' : 'border-border opacity-75 hover:opacity-100'
               }`}
             >
-              <img src={src} alt="" width={160} height={128} loading="lazy" decoding="async" sizes="72px" className="w-full h-full object-cover" />
+              <OptimizedImage src={src} fallbackSrc="/placeholder.svg" alt="" width={160} height={128} loading="lazy" decoding="async" sizes="72px" className="w-full h-full object-cover" />
             </button>
           ))}
         </div>

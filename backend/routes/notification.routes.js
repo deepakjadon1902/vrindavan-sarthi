@@ -129,7 +129,7 @@ router.post('/devices', protect, authorize('admin', 'partner'), async (req, res)
       update.notificationEnabled = permissionStatus === 'granted';
       update.pushSubscriptionError = '';
     }
-    if (hasPushSubscription) {
+    if (hasPushSubscription && !fcmToken) {
       update.pushSubscription = pushSubscription;
       update.notificationEnabled = permissionStatus === 'granted' && Boolean(pushSubscription);
       update.pushSubscriptionRevokedAt = null;

@@ -96,8 +96,9 @@ const AdminRevenue = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-lg border border-border">
+        <div className="flex min-w-0 max-w-full items-center gap-2">
+          <div className="max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-border bg-muted/60 p-1">
+            <div className="flex min-w-max items-center gap-1">
             {PERIODS.map((p) => (
               <button
                 key={p.id}
@@ -111,12 +112,15 @@ const AdminRevenue = () => {
                 {p.label}
               </button>
             ))}
+            </div>
           </div>
 
           <button
             onClick={() => void fetchRevenue()}
             disabled={loading}
             className="p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg border border-border transition-colors"
+            title="Refresh revenue data"
+            aria-label="Refresh revenue data"
           >
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
           </button>

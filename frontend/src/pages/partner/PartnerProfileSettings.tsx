@@ -104,6 +104,7 @@ const PartnerProfileSettings = () => {
   const [documents, setDocuments] = useState<PartnerDocumentUpload[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isSavingProfilePicture, setIsSavingProfilePicture] = useState(false);
 
   const downloadExistingDocument = async (doc: PartnerDocument) => {
     if (!token || !user?.id || !doc.id) return toast.error('This document is missing its secure reference.');
@@ -115,13 +116,50 @@ const PartnerProfileSettings = () => {
     }
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => setProfilePicture(String(reader.result || ''));
-    reader.readAsDataURL(file);
     e.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      toast.error('Please choose a PNG, JPEG, or WebP image.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast.error('Profile images must be smaller than 8 MB.');
+      return;
+    }
+    setIsSavingProfilePicture(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Unable to read image'));
+        reader.onload = () => {
+          const image = new Image();
+          image.onerror = () => reject(new Error('Unable to decode image'));
+          image.onload = () => {
+            const max = 512;
+            const scale = Math.min(1, max / Math.max(image.width, image.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.width * scale));
+            canvas.height = Math.max(1, Math.round(image.height * scale));
+            const context = canvas.getContext('2d');
+            if (!context) return reject(new Error('Image processing is unavailable'));
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/webp', 0.82));
+          };
+          image.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      });
+      setProfilePicture(dataUrl);
+      const result = await updateProfile({ profilePicture: dataUrl });
+      if (!result.success) throw new Error(result.error || 'Profile picture update failed');
+      toast.success('Profile picture updated successfully');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Profile picture upload failed');
+    } finally {
+      setIsSavingProfilePicture(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -194,7 +232,7 @@ const PartnerProfileSettings = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="partner-screen space-y-6 max-w-4xl">
       <div>
         <h2 className="font-heading text-xl font-bold text-foreground">Profile Settings</h2>
         <p className="font-body text-xs text-muted-foreground">Customize the public host profile shown with your approved listings.</p>
@@ -214,7 +252,7 @@ const PartnerProfileSettings = () => {
             </div>
             <div className="mt-3 flex gap-2">
               <label className="px-3 py-1.5 rounded-lg border border-border text-xs font-body cursor-pointer hover:bg-muted">
-                Upload
+                {isSavingProfilePicture ? 'Saving...' : 'Upload'}
                 <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
               </label>
               {profilePicture && (

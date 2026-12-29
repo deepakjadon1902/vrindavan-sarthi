@@ -6,6 +6,15 @@ const express = require('express');
 const cors = require('cors');
 const compression = require('compression');
 const mongoose = require('mongoose');
+const { assertProductionConfig, boolEnv } = require('./config/productionConfig');
+const skipApiDbBootstrap = boolEnv(process.env, 'API_SKIP_DB_BOOTSTRAP');
+
+// Set these before any route or model import can register a Mongoose model.
+if (skipApiDbBootstrap) {
+  mongoose.set('autoCreate', false);
+  mongoose.set('autoIndex', false);
+}
+
 const connectDB = require('./config/db');
 const { closeDB } = require('./config/db');
 const { seedAdminOnce } = require('./config/seedAdmin');
@@ -24,7 +33,6 @@ const {
   webhookRateLimiter,
   uploadRateLimiter,
 } = require('./middleware/rateLimit');
-const { assertProductionConfig, boolEnv } = require('./config/productionConfig');
 const { getReadinessSnapshot } = require('./utils/readiness');
 const { closeQueueResources } = require('./queues/factory');
 const { createGracefulShutdown } = require('./utils/gracefulShutdown');
@@ -74,32 +82,36 @@ try {
 
 connectDB();
 
-let adminSeedTriggered = false;
-const trySeedAdmin = async () => {
-  if (adminSeedTriggered) return;
-  if (mongoose.connection.readyState !== 1) return;
-  adminSeedTriggered = true;
-  try {
-    await seedAdminOnce();
-    await seedToursOnce();
-  } catch (err) {
-    console.error('Admin seed failed:', err?.message || err);
-  }
-};
+if (skipApiDbBootstrap) {
+  console.log('[startup] API database bootstrap writes disabled.');
+} else {
+  let adminSeedTriggered = false;
+  const trySeedAdmin = async () => {
+    if (adminSeedTriggered) return;
+    if (mongoose.connection.readyState !== 1) return;
+    adminSeedTriggered = true;
+    try {
+      await seedAdminOnce();
+      await seedToursOnce();
+    } catch (err) {
+      console.error('Admin seed failed:', err?.message || err);
+    }
+  };
 
-mongoose.connection.on('connected', () => {
+  mongoose.connection.on('connected', () => {
+    void trySeedAdmin();
+    void ensureIndexesOnce();
+  });
+
+  // In case the connection event fires before the listener attaches (rare),
+  // or the initial connection is delayed, poll until connected and seed once.
   void trySeedAdmin();
   void ensureIndexesOnce();
-});
-
-// In case the connection event fires before the listener attaches (rare),
-// or the initial connection is delayed, poll until connected and seed once.
-void trySeedAdmin();
-void ensureIndexesOnce();
-const seedPoll = setInterval(() => {
-  if (adminSeedTriggered) return clearInterval(seedPoll);
-  void trySeedAdmin();
-}, 2000);
+  const seedPoll = setInterval(() => {
+    if (adminSeedTriggered) return clearInterval(seedPoll);
+    void trySeedAdmin();
+  }, 2000);
+}
 
 const app = express();
 app.disable('x-powered-by');

@@ -314,7 +314,7 @@ const PartnerAddHotel = () => {
   const hasHotel = items.length > 0;
   const isDharamshalaForm = isDharamshalaType(form.propertyType);
   return (
-    <div className="space-y-6">
+    <div className="partner-screen space-y-6">
       <div>
         <h2 className="font-heading text-xl font-bold text-foreground">My Stay Listing</h2>
         <p className="font-body text-xs text-muted-foreground">
@@ -662,8 +662,9 @@ const PartnerAddHotel = () => {
         </div>
       ) : (
         <>
-        <div className="bg-card rounded-xl border border-border overflow-hidden overflow-x-auto">
-          <table className="w-full">
+        <div className="hidden overflow-hidden rounded-xl border border-border bg-card sm:block">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px]">
             <thead>
               <tr className="border-b border-border bg-muted/50">
                 <th className="text-left px-4 py-3 font-body text-xs font-medium text-muted-foreground">Name</th>
@@ -681,7 +682,7 @@ const PartnerAddHotel = () => {
                   <td className="px-4 py-3 font-body text-sm text-muted-foreground hidden sm:table-cell capitalize">{h.propertyType || 'hotel'}</td>
                   <td className="px-4 py-3 font-body text-sm text-muted-foreground">{h.location}</td>
                   <td className="px-4 py-3">
-                    <span className={`font-body text-xs px-2 py-1 rounded-full ${statusBadge(h.approvalStatus)}`}>
+                    <span className={`inline-flex whitespace-nowrap font-body text-xs px-2 py-1 rounded-full ${statusBadge(h.approvalStatus)}`}>
                       {h.approvalStatus}
                     </span>
                   </td>
@@ -692,16 +693,18 @@ const PartnerAddHotel = () => {
                     <div className="flex items-center justify-end gap-2">
                       <button
                         onClick={() => handlePrices(h)}
-                        className="p-1.5 rounded hover:bg-brand-gold/10 transition-colors text-muted-foreground hover:text-brand-gold"
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-brand-gold/10 transition-colors text-muted-foreground hover:text-brand-gold"
                         title="Add or edit prices"
+                        aria-label={`Add or edit prices for ${h.name}`}
                       >
-                        <IndianRupee size={14} />
+                        <IndianRupee size={18} />
                       </button>
                       <button
                         onClick={() => handleEdit(h)}
-                        className="p-1.5 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                        aria-label={`Edit ${h.name}`}
                       >
-                        <Pencil size={14} />
+                        <Pencil size={18} />
                       </button>
                       {deleteConfirm === h._id ? (
                         <div className="flex items-center gap-1">
@@ -721,9 +724,10 @@ const PartnerAddHotel = () => {
                       ) : (
                         <button
                           onClick={() => setDeleteConfirm(h._id)}
-                          className="p-1.5 rounded hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
+                          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
+                          aria-label={`Delete ${h.name}`}
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={18} />
                         </button>
                       )}
                     </div>
@@ -732,6 +736,63 @@ const PartnerAddHotel = () => {
               ))}
             </tbody>
           </table>
+          </div>
+        </div>
+        <div className="space-y-3 sm:hidden">
+          {pageItems.map((h) => (
+            <article key={h._id} className="rounded-xl border border-border bg-card p-3 shadow-sm">
+              <div className="flex min-w-0 items-start gap-3">
+                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-muted">
+                  {h.image || h.images?.[0] ? (
+                    <img src={h.image || h.images?.[0]} alt={h.name} className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <ImageIcon size={18} className="text-muted-foreground" />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="break-words font-heading text-sm font-semibold leading-snug text-foreground">{h.name}</h3>
+                  <p className="mt-1 line-clamp-2 break-words font-body text-xs leading-snug text-muted-foreground">
+                    {h.location || 'Location not provided'}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <span className="rounded-full bg-muted px-2 py-0.5 font-body text-[10px] font-medium capitalize text-muted-foreground">
+                      {h.propertyType || 'hotel'}
+                    </span>
+                    <span className={`rounded-full px-2 py-0.5 font-body text-[10px] font-medium ${statusBadge(h.approvalStatus)}`}>
+                      {h.approvalStatus}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              {h.adminRemarks && (
+                <p className="mt-3 border-t border-border pt-3 break-words font-body text-[11px] leading-snug text-muted-foreground">
+                  Admin note: {h.adminRemarks}
+                </p>
+              )}
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3">
+                {deleteConfirm === h._id ? (
+                  <div className="col-span-3 flex items-center justify-end gap-4">
+                    <button onClick={() => handleDelete(h._id)} className="min-h-10 px-2 font-body text-xs font-semibold text-destructive hover:underline">Delete listing</button>
+                    <button onClick={() => setDeleteConfirm(null)} className="min-h-10 px-2 font-body text-xs text-muted-foreground hover:underline">Cancel</button>
+                  </div>
+                ) : (
+                  <>
+                    <button onClick={() => handlePrices(h)} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border border-border bg-white px-2 text-xs font-medium text-muted-foreground shadow-sm transition-colors hover:border-brand-gold/50 hover:bg-brand-gold/10 hover:text-brand-crimson" aria-label={`Add or edit prices for ${h.name}`}>
+                      <IndianRupee size={16} /><span>Prices</span>
+                    </button>
+                    <button onClick={() => handleEdit(h)} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border border-border bg-white px-2 text-xs font-medium text-muted-foreground shadow-sm transition-colors hover:border-brand-gold/50 hover:bg-brand-gold/10 hover:text-brand-crimson" aria-label={`Edit ${h.name}`}>
+                      <Pencil size={16} /><span>Edit</span>
+                    </button>
+                    <button onClick={() => setDeleteConfirm(h._id)} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border border-border bg-white px-2 text-xs font-medium text-muted-foreground shadow-sm transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive" aria-label={`Delete ${h.name}`}>
+                      <Trash2 size={16} /><span>Delete</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </article>
+          ))}
         </div>
         <RecordPagination page={page} total={filtered.length} onPageChange={setPage} />
         </>

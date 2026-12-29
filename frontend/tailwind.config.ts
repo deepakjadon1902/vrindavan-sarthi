@@ -19,8 +19,10 @@ export default {
       },
       fontFamily: {
         brand: ['"Cinzel Decorative"', 'serif'],
-        heading: ['"DM Serif Display"', '"Cormorant Garamond"', 'serif'],
-        body: ['"Manrope"', '"Inter"', 'system-ui', 'sans-serif'],
+        heading: ['"Lora"', '"Noto Sans Devanagari"', 'Georgia', 'serif'],
+        body: ['"Inter"', '"Noto Sans Devanagari"', 'system-ui', 'sans-serif'],
+        ui: ['"Inter"', '"Noto Sans Devanagari"', 'system-ui', 'sans-serif'],
+        display: ['"Lora"', '"Noto Sans Devanagari"', 'Georgia', 'serif'],
       },
       colors: {
         border: "hsl(var(--border))",

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import ListingCard from '@/components/shared/ListingCard';
+import { Input } from '@/components/ui/input';
 import LocationDiscoverySection from '@/components/discovery/LocationDiscoverySection';
 import DiscoveryLocationBar from '@/components/discovery/DiscoveryLocationBar';
 import { useUserGeolocation } from '@/hooks/useUserGeolocation';
@@ -331,9 +332,9 @@ const Rooms = () => {
   }, [selectedLandmark, activeLandmarkObj, searchQuery, filtered.length, coords]);
 
   return (
-    <div className="min-h-screen bg-[#faf8f5] pt-16 sm:pt-20 pb-20 text-slate-900 overflow-x-clip w-full max-w-[100vw]">
+    <div className="min-h-screen w-full max-w-[100vw] overflow-x-clip bg-[var(--color-background)] pb-20 pt-16 text-[var(--color-text-primary)] lg:pt-[72px]">
       {/* Sticky Compact Header & Controls Bar */}
-      <section className="sticky top-16 sm:top-20 z-30 border-b border-neutral-200/80 bg-white/95 backdrop-blur-md shadow-[0_2px_10px_rgba(15,23,42,0.03)] overflow-x-clip max-w-full">
+      <section className="sticky top-16 z-30 max-w-full overflow-x-clip border-b border-[var(--color-border)] bg-white/95 shadow-[var(--shadow-card)] backdrop-blur-md lg:top-[72px]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-3 space-y-2.5">
           {/* Top Search Input & Action Badges */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -342,7 +343,7 @@ const Rooms = () => {
                 size={16}
                 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
               />
-              <input
+              <Input
                 type="text"
                 placeholder="Search stays near Prem Mandir, ISKCON, Mathura..."
                 value={searchQuery}
@@ -354,7 +355,7 @@ const Rooms = () => {
                   else p.delete('q');
                   setSearchParams(p, { replace: true });
                 }}
-                className="w-full rounded-full border border-neutral-300 bg-neutral-50/80 pl-10 pr-9 py-2 font-body text-xs sm:text-sm font-semibold text-slate-900 placeholder:text-slate-400 outline-none focus:border-slate-900 focus:bg-white transition-all shadow-2xs"
+                className="min-h-12 rounded-[var(--radius-input)] bg-[var(--color-surface-muted)] pl-10 pr-9 font-body text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white"
               />
               {searchQuery && (
                 <button

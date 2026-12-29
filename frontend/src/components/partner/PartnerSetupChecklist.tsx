@@ -69,6 +69,8 @@ export interface OnboardingStatusData {
   nextActionUrl: string;
   isReadyForSubmission: boolean;
   isApproved: boolean;
+  isListingLive: boolean;
+  onboardingState?: 'setup_incomplete' | 'ready_for_submission' | 'under_review' | 'approved' | 'live' | 'correction_required';
   steps: OnboardingStep[];
   reminders: OnboardingReminder[];
   evaluatedAt: string;
@@ -83,15 +85,24 @@ export const PartnerSetupChecklist: React.FC<PartnerSetupChecklistProps> = ({ on
   const [data, setData] = useState<OnboardingStatusData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [showCompletedSteps, setShowCompletedSteps] = useState(false);
 
   const fetchStatus = useCallback(async () => {
     if (!token) return;
     try {
       setIsLoading(true);
       const res = await api.get('/partner/onboarding-status', withAuth(token));
-      if (res.data?.success && res.data?.data) {
-        setData(res.data.data);
-        onStatusChange?.(res.data.data);
+      const payload = res.data?.data;
+      if (res.data?.success && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+        const normalized: OnboardingStatusData = {
+          ...payload,
+          steps: Array.isArray(payload.steps) ? payload.steps : [],
+          reminders: Array.isArray(payload.reminders) ? payload.reminders : [],
+        };
+        setData(normalized);
+        onStatusChange?.(normalized);
+      } else {
+        setData(null);
       }
     } catch (err: unknown) {
       toast.error(getApiErrorMessage(err, 'Failed to fetch onboarding status'));
@@ -134,6 +145,47 @@ export const PartnerSetupChecklist: React.FC<PartnerSetupChecklistProps> = ({ on
   }
 
   if (!data) return null;
+
+  const compactOnboarding = ['under_review', 'approved', 'live'].includes(String(data.onboardingState || '')) || Boolean(
+    !data.onboardingState && data.isApproved
+  );
+  if (compactOnboarding) {
+    return (
+      <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-5 shadow-sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-body text-[11px] font-bold uppercase tracking-widest text-emerald-700">Onboarding complete</p>
+            <h2 className="mt-1 font-heading text-lg font-bold text-foreground">{data.hotel?.name || 'Your property'}</h2>
+            <p className="mt-1 font-body text-sm text-muted-foreground">
+              {data.isListingLive || data.onboardingState === 'approved'
+                ? 'Your property is approved. Use the operational dashboard for bookings, inventory, rates, and payouts.'
+                : 'Your complete submission is with the admin team for verification. We will show any required correction here.'}
+            </p>
+          </div>
+          <span className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-full border border-emerald-500/30 bg-background px-4 py-2 font-body text-xs font-semibold text-emerald-700">
+            {data.isListingLive ? 'Listing live' : data.onboardingState === 'approved' ? 'Listing approved' : 'Verification pending'}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCompletedSteps((current) => !current)}
+          className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-emerald-500/30 bg-background px-4 py-2 font-body text-xs font-semibold text-emerald-700 hover:bg-emerald-500/10"
+        >
+          {showCompletedSteps ? 'Hide submitted steps' : 'Review submitted steps'}
+        </button>
+        {showCompletedSteps && (
+          <div className="mt-4 grid gap-2 border-t border-emerald-500/20 pt-4 sm:grid-cols-2">
+            {data.steps.map((step) => (
+              <div key={step.key} className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 font-body text-xs text-foreground">
+                <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
+                <span>{step.stepNumber}. {step.title}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const getStepIcon = (key: string) => {
     switch (key) {
@@ -201,16 +253,16 @@ export const PartnerSetupChecklist: React.FC<PartnerSetupChecklistProps> = ({ on
   const nextStep = data.steps.find((s) => s.key === data.nextActionStep);
 
   return (
-    <div className="space-y-6">
+    <div className="partner-onboarding space-y-6">
       {/* ── Progress & Overview Header ── */}
-      <div className="bg-gradient-to-br from-card to-brand-cream/30 dark:to-card/50 rounded-2xl border border-brand-gold/30 p-6 shadow-sm">
+      <div className="phase5-onboarding-overview rounded-xl border border-border bg-white p-5 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-[11px] font-bold tracking-widest uppercase text-brand-gold">
                 Partner Onboarding System
               </span>
-              {data.isApproved ? (
+              {data.isListingLive ? (
                 <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/20 text-emerald-600 border border-emerald-500/30">
                   Listing Live
                 </span>

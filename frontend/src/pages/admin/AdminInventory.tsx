@@ -454,7 +454,8 @@ const AdminInventory = () => {
               <button
                 type="button"
                 onClick={resetRoomTypeForm}
-                className="text-xs font-body text-muted-foreground hover:underline"
+                className="min-h-12 px-3 rounded-lg text-xs font-body text-muted-foreground hover:bg-muted hover:underline"
+                aria-label="Clear room type form"
               >
                 Clear
               </button>

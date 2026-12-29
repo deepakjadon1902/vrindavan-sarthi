@@ -462,7 +462,7 @@ const PartnerAddTour = () => {
                   <td className="px-4 py-3 font-body text-sm text-muted-foreground">{t.duration}</td>
                   <td className="px-4 py-3 font-body text-sm text-foreground">₹{t.pricePerPerson}</td>
                   <td className="px-4 py-3">
-                    <span className={`font-body text-xs px-2 py-1 rounded-full ${statusBadge(t.approvalStatus)}`}>
+                    <span className={`inline-flex whitespace-nowrap font-body text-xs px-2 py-1 rounded-full ${statusBadge(t.approvalStatus)}`}>
                       {t.approvalStatus}
                     </span>
                   </td>
@@ -473,9 +473,10 @@ const PartnerAddTour = () => {
                     <div className="flex items-center justify-end gap-2">
                       <button
                         onClick={() => handleEdit(t)}
-                        className="p-1.5 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                        aria-label={`Edit ${t.name || 'tour'}`}
                       >
-                        <Pencil size={14} />
+                        <Pencil size={18} />
                       </button>
                       {deleteConfirm === t._id ? (
                         <div className="flex items-center gap-1">
@@ -495,9 +496,10 @@ const PartnerAddTour = () => {
                       ) : (
                         <button
                           onClick={() => setDeleteConfirm(t._id)}
-                          className="p-1.5 rounded hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
+                          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
+                          aria-label={`Delete ${t.name || 'tour'}`}
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={18} />
                         </button>
                       )}
                     </div>

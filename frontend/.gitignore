@@ -9,6 +9,10 @@ lerna-debug.log*
 
 node_modules
 dist
+dist-android
+dist-baseline-web
+test-results/
+playwright-report/
 dist-ssr
 *.local
 

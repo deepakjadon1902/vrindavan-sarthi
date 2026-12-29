@@ -135,7 +135,7 @@ const PartnerRates = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="partner-screen space-y-6">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="font-heading text-2xl font-semibold">Rates</h2>

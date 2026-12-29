@@ -15,6 +15,9 @@ import RouteSEO from "@/components/RouteSEO";
 import SEOBreadcrumbs from "@/components/SEOBreadcrumbs";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import AndroidOAuthV2Handler from "@/components/AndroidOAuthV2Handler";
+import CustomerMobileNav from "@/components/layout/CustomerMobileNav";
+import AndroidViewportCoordinator from "@/components/AndroidViewportCoordinator";
+import ConnectivityStatusBanner from "@/components/ConnectivityStatusBanner";
 
 const Home = lazy(() => import("@/pages/Home"));
 const Hotels = lazy(() => import("@/pages/Hotels"));
@@ -47,6 +50,7 @@ const MyBookings = lazy(() => import("@/pages/user/MyBookings"));
 const BookingDetail = lazy(() => import("@/pages/user/BookingDetail"));
 const BookingConfirmation = lazy(() => import("@/pages/user/BookingConfirmation"));
 const MyOrders = lazy(() => import("@/pages/user/MyOrders"));
+const DesignSystemPreview = lazy(() => import("@/pages/DesignSystemPreview"));
 
 const AdminLogin = lazy(() => import("@/pages/admin/AdminLogin"));
 const AdminLayout = lazy(() => import("@/pages/admin/AdminLayout"));
@@ -139,8 +143,9 @@ const PublicLayout = ({ children }: { children: React.ReactNode }) => {
     <div className="braj-page">
       <Navbar />
       <SEOBreadcrumbs />
-      <main><ErrorBoundary>{children}</ErrorBoundary></main>
+      <main className="pb-[calc(64px+env(safe-area-inset-bottom))] md:pb-0"><ErrorBoundary>{children}</ErrorBoundary></main>
       <Footer />
+      <CustomerMobileNav />
     </div>
   );
 };
@@ -164,7 +169,9 @@ const App = () => {
       <TooltipProvider>
         <Sonner />
         <BrowserRouter>
+          <AndroidViewportCoordinator />
           <AndroidOAuthV2Handler />
+          <ConnectivityStatusBanner />
           <RouteSEO />
           <ScrollToTop />
           <Suspense fallback={<div className="pt-24 pb-16 text-center font-body text-muted-foreground">Loading…</div>}>
@@ -195,6 +202,7 @@ const App = () => {
               <Route path="/delete-account" element={<PublicLayout><DeleteAccount /></PublicLayout>} />
               <Route path="/cancellation-policy" element={<PublicLayout><CancellationPolicy /></PublicLayout>} />
               <Route path="/verify-booking" element={<PublicLayout><VerifyBooking /></PublicLayout>} />
+              {import.meta.env.DEV && <Route path="/__design-system" element={<DesignSystemPreview />} />}
 
               <Route path="/login" element={<Login />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />

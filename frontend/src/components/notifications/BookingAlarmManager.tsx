@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellRing, Check, MonitorSmartphone, Settings, Volume2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { Capacitor } from '@capacitor/core';
+import { PushNotifications } from '@capacitor/push-notifications';
 import { api, withAuth } from '@/lib/api';
 import type { User } from '@/types/auth.types';
 
@@ -44,6 +46,7 @@ type Props = {
   enabled?: boolean;
   viewPath: string;
   onNewBooking?: () => void;
+  className?: string;
 };
 
 const pollMs = 15_000;
@@ -103,8 +106,9 @@ const isActiveAlarm = (n: NotificationItem, now = Date.now()) => {
   return !expires || expires > now;
 };
 
-const BookingAlarmManager = ({ token, user, enabled = true, viewPath, onNewBooking }: Props) => {
+const BookingAlarmManager = ({ token, user, enabled = true, viewPath, onNewBooking, className = '' }: Props) => {
   const navigate = useNavigate();
+  const isAndroidNative = Capacitor.getPlatform() === 'android';
   const deviceId = useMemo(getDeviceId, []);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const seenRef = useRef<Set<string>>(new Set());
@@ -175,7 +179,9 @@ const BookingAlarmManager = ({ token, user, enabled = true, viewPath, onNewBooki
   const registerDevice = useCallback(async (
     permission = permissionStatus,
     alarmEnabled = soundEnabled,
-    pushSubscription?: PushSubscriptionJSON | null
+    pushSubscription?: PushSubscriptionJSON | null,
+    fcmToken = '',
+    appPlatform: 'web' | 'android_native' = isAndroidNative ? 'android_native' : 'web'
   ) => {
     if (!token || !enabled) return;
     await api.post('/notifications/devices', {
@@ -184,11 +190,13 @@ const BookingAlarmManager = ({ token, user, enabled = true, viewPath, onNewBooki
       browser: getBrowser(),
       userAgent: navigator.userAgent,
       permissionStatus: permission,
-      notificationEnabled: permission === 'granted' && Boolean(pushSubscription),
+      notificationEnabled: permission === 'granted' && Boolean(pushSubscription || fcmToken),
       alarmEnabled,
       pushSubscription,
+      fcmToken,
+      appPlatform,
     }, withAuth(token));
-  }, [deviceId, enabled, permissionStatus, soundEnabled, token]);
+  }, [deviceId, enabled, isAndroidNative, permissionStatus, soundEnabled, token]);
 
   const ensurePushSubscription = useCallback(async (forceRefresh = false): Promise<PushRegistrationResult> => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !window.isSecureContext) {
@@ -286,12 +294,60 @@ const BookingAlarmManager = ({ token, user, enabled = true, viewPath, onNewBooki
   }, [enabled, loadDevices, loadNotifications, registerDevice, stopSound, token]);
 
   useEffect(() => {
-    if (!token || !enabled || permissionStatus !== 'granted') return;
+    if (isAndroidNative || !token || !enabled || permissionStatus !== 'granted') return;
     void ensurePushSubscription()
       .then((result) => registerDevice('granted', soundEnabled, result.subscription))
       .then(() => loadDevices())
       .catch(() => undefined);
-  }, [enabled, ensurePushSubscription, loadDevices, permissionStatus, registerDevice, soundEnabled, token]);
+  }, [enabled, ensurePushSubscription, isAndroidNative, loadDevices, permissionStatus, registerDevice, soundEnabled, token]);
+
+  useEffect(() => {
+    if (!isAndroidNative || !token || !enabled) return;
+    let active = true;
+    const setupNativePush = async () => {
+      try {
+        const permission = await PushNotifications.checkPermissions();
+        if (!active) return;
+        setPermissionStatus(permission.receive === 'granted' ? 'granted' : permission.receive === 'denied' ? 'denied' : 'default');
+        await PushNotifications.createChannel({
+          id: 'booking_alerts',
+          name: 'Booking alerts',
+          description: 'Confirmed bookings and important partner operations',
+          importance: 4,
+          vibration: true,
+        }).catch(() => undefined);
+        const registration = await PushNotifications.addListener('registration', ({ value }) => {
+          void registerDevice('granted', soundEnabled, null, value, 'android_native').catch(() => undefined);
+        });
+        const registrationError = await PushNotifications.addListener('registrationError', () => {
+          toast.error('Native booking alerts could not be registered on this device.');
+        });
+        const received = await PushNotifications.addListener('pushNotificationReceived', () => {
+          void loadNotifications();
+        });
+        const action = await PushNotifications.addListener('pushNotificationActionPerformed', () => {
+          navigate(viewPath);
+        });
+        if (permission.receive === 'granted') await PushNotifications.register();
+        return () => {
+          void registration.remove();
+          void registrationError.remove();
+          void received.remove();
+          void action.remove();
+        };
+      } catch {
+        // Android builds without Firebase configuration continue using the
+        // in-app alarm and backend notification history safely.
+      }
+      return undefined;
+    };
+    let cleanup: (() => void) | undefined;
+    void setupNativePush().then((remove) => { cleanup = remove; });
+    return () => {
+      active = false;
+      cleanup?.();
+    };
+  }, [enabled, isAndroidNative, loadNotifications, navigate, registerDevice, soundEnabled, token, viewPath]);
 
   useEffect(() => {
     if (activeAlarm) startSound();
@@ -311,6 +367,29 @@ const BookingAlarmManager = ({ token, user, enabled = true, viewPath, onNewBooki
   }, [activeAlarm?._id, activeAlarm?.alarmExpiresAt, stopSound]);
 
   const requestPermission = async () => {
+    if (isAndroidNative) {
+      try {
+        const permission = await PushNotifications.requestPermissions();
+        const nextStatus = permission.receive === 'granted' ? 'granted' : permission.receive === 'denied' ? 'denied' : 'default';
+        setPermissionStatus(nextStatus);
+        if (nextStatus === 'granted') {
+          await PushNotifications.createChannel({
+            id: 'booking_alerts',
+            name: 'Booking alerts',
+            description: 'Confirmed bookings and important partner operations',
+            importance: 4,
+            vibration: true,
+          }).catch(() => undefined);
+          await PushNotifications.register();
+          toast.success('Booking alerts enabled on this Android device');
+        } else {
+          toast.error('Android notifications are blocked on this device');
+        }
+      } catch {
+        toast.error('Android notifications are unavailable on this build.');
+      }
+      return;
+    }
     let permission = getPermissionStatus();
     if (permission === 'unsupported') {
       toast.info('Device notifications require a supported browser on HTTPS or localhost');
@@ -452,7 +531,7 @@ const BookingAlarmManager = ({ token, user, enabled = true, viewPath, onNewBooki
 
   return (
     <>
-      <div className="relative flex items-center gap-2">
+      <div className={`relative flex items-center gap-2 ${className}`}>
         {shouldShowPermissionPrompt && (
           <button
             type="button"
@@ -466,11 +545,12 @@ const BookingAlarmManager = ({ token, user, enabled = true, viewPath, onNewBooki
         <button
           type="button"
           onClick={() => setSettingsOpen((v) => !v)}
-          className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white hover:bg-white/20"
-          aria-label="Booking alert settings"
-          title="Booking alert settings"
+          className="relative inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/20"
+          aria-label="Notifications"
+          title="Notifications"
         >
           {unreadCriticalCount > 0 ? <BellRing size={17} /> : <Bell size={17} />}
+          <span>Notifications</span>
           {unreadCriticalCount > 0 && (
             <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
               {unreadCriticalCount}

@@ -115,6 +115,16 @@ const createMemoryUsers = () => {
     findById(id) {
       return { lean: async () => [...users.values()].find((user) => String(user._id) === String(id)) || null };
     },
+    async updateOne(filter, update) {
+      const user = [...users.values()].find((candidate) =>
+        String(candidate._id) === String(filter._id) &&
+        candidate.googleId === filter.googleId &&
+        !candidate.avatar
+      );
+      if (!user) return { acknowledged: true, matchedCount: 0, modifiedCount: 0 };
+      Object.assign(user, update.$set || {});
+      return { acknowledged: true, matchedCount: 1, modifiedCount: 1 };
+    },
     async create(input) {
       if ([...users.values()].some((user) => user.email === input.email || (input.googleId && user.googleId === input.googleId))) {
         const error = new Error('Duplicate test identity');
@@ -149,6 +159,7 @@ const createScenario = async (options = {}) => {
   const users = createMemoryUsers();
   let now = Date.now();
   let lastAuthorization = null;
+  let lastTokenRequest = null;
   let claims = null;
   let verificationError = false;
   const claimsByToken = new Map();
@@ -168,8 +179,9 @@ const createScenario = async (options = {}) => {
         url.searchParams.set('nonce', authOptions.nonce);
         return url.toString();
       },
-      async getToken({ code }) {
-        return { tokens: { id_token: `mock-id-token-${code}` } };
+      async getToken(request) {
+        lastTokenRequest = request;
+        return { tokens: { id_token: `mock-id-token-${request.code}` } };
       },
       async verifyIdToken({ idToken }) {
         if (verificationError) throw new Error('Mock signature verification failure');
@@ -235,6 +247,7 @@ const createScenario = async (options = {}) => {
     advance: (ms) => { now += ms; },
     getNow: () => now,
     getLastAuthorization: () => lastAuthorization,
+    getLastTokenRequest: () => lastTokenRequest,
   };
 };
 
@@ -256,6 +269,56 @@ const exchange = (scenario, code, body = {}) => fetch(`${scenario.origin}/api/au
   method: 'POST',
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ client: 'web', code, code_verifier: TEST_VERIFIER, ...body }),
+});
+
+test('Android partner login issues a provider PKCE challenge and accepts an approved linked partner', async (t) => {
+  const scenario = await createScenario({ configOverrides: { androidCallbackUrl: TEST_ANDROID_CALLBACK_URL } });
+  t.after(scenario.close);
+  const partner = await scenario.users.create({
+    name: 'Approved partner', email: 'approved@example.test', googleId: 'linked-partner', role: 'partner', partnerStatus: 'approved',
+  });
+  const start = await scenario.beginAndroid({ redirect_path: '/partner' });
+  scenario.setValidClaims(start.nonce, { sub: partner.googleId, email: partner.email });
+  const callback = await scenario.callback(start.state);
+  const authorization = scenario.getLastAuthorization();
+  const providerVerifier = scenario.getLastTokenRequest().codeVerifier;
+  assert.equal(authorization.code_challenge_method, 'S256');
+  assert.equal(authorization.code_challenge, pkceChallengeFromVerifier(providerVerifier));
+  assert.notEqual(providerVerifier, TEST_VERIFIER);
+  const { code, clientTransactionId } = androidHandoffFromCallback(callback);
+  const response = await exchange(scenario, code, { client: 'android', client_transaction_id: clientTransactionId });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.user.role, 'partner');
+  assert.equal(body.redirectPath, '/partner');
+});
+
+test('Android partner login cannot create an account or sign in a customer, unapproved partner, or admin', async (t) => {
+  const scenario = await createScenario({ configOverrides: { androidCallbackUrl: TEST_ANDROID_CALLBACK_URL } });
+  t.after(scenario.close);
+  const rejected = [
+    { role: 'user' },
+    { role: 'partner', partnerStatus: 'pending' },
+    { role: 'partner', partnerStatus: 'rejected' },
+    { role: 'partner', partnerStatus: 'approved', isSuspended: true },
+    { role: 'admin' },
+    {},
+  ];
+  for (const [index, account] of rejected.entries()) {
+    const email = `account-${index}@example.test`;
+    const sub = `subject-${index}`;
+    if (account.role) await scenario.users.create({ ...account, email, googleId: sub });
+    const start = await scenario.beginAndroid({
+      redirect_path: '/partner',
+      client_transaction_id: Buffer.alloc(32, index + 20).toString('base64url'),
+      role: 'admin',
+    });
+    scenario.setValidClaims(start.nonce, { sub, email });
+    const { code, url } = androidHandoffFromCallback(await scenario.callback(start.state));
+    assert.equal(code, null);
+    assert.equal(url.searchParams.get('error'), 'partner_account_required');
+  }
+  assert.equal(scenario.users.users.size, rejected.length - 1);
 });
 
 test('OAuth V2 config accepts fixed HTTPS callbacks and rejects malformed destinations', () => {
@@ -286,6 +349,22 @@ test('OAuth V2 config accepts fixed HTTPS callbacks and rejects malformed destin
   ]) {
     assert.equal(readGoogleOAuthV2Config({ ...valid, GOOGLE_OAUTH_ANDROID_CALLBACK_URL: invalidAndroidUrl }).androidCallbackUrl, null);
   }
+});
+
+test('OAuth V2 allows localhost HTTP callbacks only with an explicit non-production opt-in', () => {
+  const local = {
+    GOOGLE_CLIENT_ID: 'test-client',
+    GOOGLE_CLIENT_SECRET: 'test-secret',
+    GOOGLE_OAUTH_V2_CALLBACK_URI: 'http://localhost:8081/api/auth/google/v2/callback',
+    GOOGLE_OAUTH_V2_WEB_CALLBACK_URL: 'http://localhost:8081/auth/google/callback',
+    NODE_ENV: 'development',
+    OAUTH_V2_ALLOW_LOCAL_HTTP: 'true',
+  };
+  const config = readGoogleOAuthV2Config(local);
+  assert.equal(config.googleCallbackUri, local.GOOGLE_OAUTH_V2_CALLBACK_URI);
+  assert.equal(config.webCallbackUrl, local.GOOGLE_OAUTH_V2_WEB_CALLBACK_URL);
+  assert.throws(() => readGoogleOAuthV2Config({ ...local, OAUTH_V2_ALLOW_LOCAL_HTTP: 'false' }));
+  assert.throws(() => readGoogleOAuthV2Config({ ...local, NODE_ENV: 'production' }));
 });
 
 test('start creates hashed state and nonce; web remains available without Android configuration', async (t) => {
@@ -361,6 +440,57 @@ test('valid callback issues fragment handoff; exchange requires PKCE and succeed
   assert.equal(payload.redirectPath, '/bookings');
   const replay = await exchange(scenario, code);
   assert.equal(replay.status, 400);
+});
+
+test('Google profile photos are saved, backfilled only when empty, and returned to clients', async (t) => {
+  const scenario = await createScenario();
+  t.after(scenario.close);
+  const googlePicture = 'https://lh3.googleusercontent.com/a/test-photo=s96-c';
+
+  const first = await scenario.begin();
+  scenario.setValidClaims(first.nonce, { picture: googlePicture });
+  const firstCallback = await scenario.callback(first.state);
+  const firstCode = codeFromCallback(firstCallback);
+  const firstUser = [...scenario.users.users.values()][0];
+  assert.equal(firstUser.avatar, googlePicture);
+  const firstExchange = await exchange(scenario, firstCode);
+  assert.equal((await firstExchange.json()).user.avatar, googlePicture);
+
+  const linked = await scenario.users.create({
+    name: 'Existing Google User',
+    email: 'existing-google@example.test',
+    googleId: 'existing-google-subject',
+    role: 'user',
+    authProvider: 'google',
+  });
+  const second = await scenario.begin();
+  scenario.setValidClaims(second.nonce, {
+    sub: linked.googleId,
+    email: linked.email,
+    picture: googlePicture,
+  });
+  const secondCallback = await scenario.callback(second.state);
+  assert.ok(codeFromCallback(secondCallback));
+  assert.equal(scenario.users.users.get(String(linked._id)).avatar, googlePicture);
+
+  const customPicture = 'https://res.cloudinary.com/example/image/upload/custom-avatar.jpg';
+  const custom = await scenario.users.create({
+    name: 'Custom Avatar User',
+    email: 'custom-avatar@example.test',
+    googleId: 'custom-avatar-subject',
+    avatar: customPicture,
+    role: 'user',
+    authProvider: 'google',
+  });
+  const third = await scenario.begin();
+  scenario.setValidClaims(third.nonce, {
+    sub: custom.googleId,
+    email: custom.email,
+    picture: googlePicture,
+  });
+  const thirdCallback = await scenario.callback(third.state);
+  assert.ok(codeFromCallback(thirdCallback));
+  assert.equal(custom.avatar, customPicture);
 });
 
 test('Android callback and exchange use the configured App Link, client transaction ID, and PKCE', async (t) => {

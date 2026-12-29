@@ -261,7 +261,7 @@ const BookingDetail = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background pt-24 pb-16 px-4 flex items-center justify-center">
+      <div className="phase4-account min-h-screen pt-24 pb-16 px-4 flex items-center justify-center">
           <div className="text-center space-y-3">
             <div className="w-10 h-10 border-3 border-brand-crimson border-t-transparent rounded-full animate-spin mx-auto" />
             <p className="font-heading text-base font-semibold text-foreground">Loading your booking details...</p>
@@ -273,7 +273,7 @@ const BookingDetail = () => {
 
   if (!booking) {
     return (
-      <div className="min-h-screen bg-background pt-24 pb-16 px-4 flex items-center justify-center">
+      <div className="phase4-account min-h-screen pt-24 pb-16 px-4 flex items-center justify-center">
           <div className="text-center max-w-md rounded-2xl border border-border bg-card p-8 shadow-sm">
             <ClipboardList size={56} className="mx-auto mb-4 text-muted-foreground/30" />
             <h2 className="font-heading text-2xl font-bold text-foreground mb-2">Booking Not Found</h2>
@@ -638,7 +638,7 @@ const BookingDetail = () => {
   const TypeIcon = typeIcon;
 
   return (
-    <div className="min-h-screen bg-[#faf8f5] pt-20 sm:pt-24 pb-16 px-4 sm:px-6 lg:px-8">
+    <div className="phase4-account min-h-screen bg-[var(--color-background)] pt-20 sm:pt-24 pb-[calc(6rem+env(safe-area-inset-bottom))] px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-5xl space-y-6">
           {/* Breadcrumb Navigation */}
           <nav className="flex items-center gap-2 text-xs font-body text-muted-foreground">
@@ -647,7 +647,7 @@ const BookingDetail = () => {
               <span>My Bookings</span>
             </Link>
             <span>/</span>
-            <span className="font-mono text-foreground font-semibold">{booking.bookingId}</span>
+            <span className="min-w-0 font-mono text-foreground font-semibold [overflow-wrap:anywhere]">{booking.bookingId}</span>
           </nav>
 
           {/* Hero Header Card (Airbnb Style) */}
@@ -682,9 +682,9 @@ const BookingDetail = () => {
                 <div className="mt-2 flex flex-wrap items-center gap-3 font-body text-xs text-muted-foreground">
                   <button
                     onClick={copyBookingId}
-                    className="inline-flex items-center gap-1.5 font-mono font-medium hover:text-brand-crimson transition-colors"
+                    className="inline-flex min-h-12 max-w-full items-center gap-1.5 font-mono font-medium text-left hover:text-brand-crimson transition-colors"
                   >
-                    <span>ID: {booking.bookingId}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">ID: {booking.bookingId}</span>
                     {copiedId ? <Check size={12} className="text-brand-green" /> : <Copy size={12} />}
                   </button>
                   <span>•</span>
@@ -890,7 +890,7 @@ const BookingDetail = () => {
 
                   <div className="rounded-2xl border border-border/60 bg-[#faf8f5] p-4 sm:col-span-2">
                     <span className="text-muted-foreground block text-[11px] mb-1">Email Address</span>
-                    <span className="font-heading text-sm font-bold text-foreground flex items-center gap-2 break-all">
+                    <span className="font-heading text-sm font-bold text-foreground flex items-center gap-2 [overflow-wrap:anywhere]">
                       <Mail size={14} className="text-brand-gold" /> {customerEmail}
                     </span>
                   </div>
@@ -981,37 +981,37 @@ const BookingDetail = () => {
                 <div className="space-y-3 font-body text-sm">
                   <div className="flex justify-between gap-4">
                     <span className="text-muted-foreground">Room Tariff</span>
-                    <span className="font-medium text-foreground">{formatMoney(roomAmount)}</span>
+                    <span className="phase3-money font-medium text-foreground">{formatMoney(roomAmount)}</span>
                   </div>
 
                   {hotelTaxes > 0 && (
                     <div className="flex justify-between gap-4">
                       <span className="text-muted-foreground">Taxes & GST</span>
-                      <span className="font-medium text-foreground">{formatMoney(hotelTaxes)}</span>
+                      <span className="phase3-money font-medium text-foreground">{formatMoney(hotelTaxes)}</span>
                     </div>
                   )}
 
                   {convenienceFee > 0 && (
                     <div className="flex justify-between gap-4">
                       <span className="text-muted-foreground">Service / Platform Fee</span>
-                      <span className="font-medium text-foreground">{formatMoney(convenienceFee)}</span>
+                      <span className="phase3-money font-medium text-foreground">{formatMoney(convenienceFee)}</span>
                     </div>
                   )}
 
                   <div className="pt-2 border-t border-border/60 flex justify-between gap-4">
                     <span className="font-bold text-foreground text-base">Total Payable</span>
-                    <span className="font-extrabold text-brand-crimson text-lg">{formatMoney(totalPayable)}</span>
+                    <span className="phase3-money font-extrabold text-brand-green text-xl">{formatMoney(totalPayable)}</span>
                   </div>
 
                   <div className="flex justify-between gap-4 text-xs">
                     <span className="text-muted-foreground">Paid Online</span>
-                    <span className="font-bold text-brand-green">{formatMoney(advancePaid)}</span>
+                    <span className="phase3-money font-bold text-brand-green">{formatMoney(advancePaid)}</span>
                   </div>
 
                   {balancePayable > 0 && (
                     <div className="rounded-xl border border-brand-gold/30 bg-brand-gold/10 p-3 flex justify-between items-center gap-4 text-xs">
                       <span className="font-bold text-foreground">Balance at Property</span>
-                      <span className="font-extrabold text-brand-crimson text-sm">{formatMoney(balancePayable)}</span>
+                    <span className="phase3-money font-extrabold text-brand-crimson text-sm">{formatMoney(balancePayable)}</span>
                     </div>
                   )}
 
@@ -1045,7 +1045,7 @@ const BookingDetail = () => {
                       <button
                         onClick={payAcceptedDharamshala}
                         disabled={isPayingDharamshala || isVerifyingPayment}
-                        className="w-full py-3.5 px-4 rounded-2xl bg-brand-crimson text-white font-body text-sm font-bold hover:bg-brand-crimson/90 transition-all shadow-md hover:shadow-lg disabled:opacity-60 flex items-center justify-center gap-2"
+                        className="btn-emerald min-h-[52px] w-full rounded-2xl px-4 text-sm font-bold transition-all shadow-md hover:shadow-lg disabled:opacity-60 flex items-center justify-center gap-2"
                       >
                         <CreditCard size={17} />
                         <span>{isPayingDharamshala ? 'Opening Razorpay...' : `Pay ${formatMoney(acceptedOnlineAmount)} & Confirm`}</span>
@@ -1083,7 +1083,7 @@ const BookingDetail = () => {
                       <button
                         onClick={handleDownloadInvoice}
                         disabled={isDownloadingInvoice}
-                        className="btn-emerald w-full py-3 text-sm font-bold shadow-sm flex items-center justify-center gap-2 disabled:opacity-60"
+                        className="btn-emerald min-h-[52px] w-full px-4 text-sm font-bold shadow-sm flex items-center justify-center gap-2 disabled:opacity-60"
                       >
                         <Download size={16} className={isDownloadingInvoice ? 'animate-bounce' : ''} />
                         <span>{isDownloadingInvoice ? 'Generating Receipt...' : 'Download Booking Receipt (PDF)'}</span>

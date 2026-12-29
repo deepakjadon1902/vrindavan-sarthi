@@ -133,9 +133,9 @@ const PartnerDashboard = () => {
   const opsFinancials = summary?.financials;
 
   return (
-    <div className="space-y-6">
+    <div className="partner-screen partner-dashboard space-y-6">
       {/* ── Welcome banner ── */}
-      <div className="relative overflow-hidden rounded-xl border border-brand-gold/30 bg-brand-cream px-6 py-5">
+      <div className="phase5-welcome relative overflow-hidden rounded-xl border border-border bg-white px-5 py-5">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <p className="font-body text-xs font-semibold uppercase tracking-widest text-brand-gold mb-1">
@@ -158,8 +158,6 @@ const PartnerDashboard = () => {
           ) : null}
         </div>
         {/* decorative ring */}
-        <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full border-[16px] border-brand-gold/10" />
-        <div className="pointer-events-none absolute -right-2 -bottom-6 h-20 w-20 rounded-full border-[10px] border-brand-gold/10" />
       </div>
 
       {/* ── Partner Onboarding Checklist ── */}

@@ -12,6 +12,7 @@ const { logAdminAction } = require('../utils/adminAuditLogger');
 const { parseDateOnlyToUTC, isValidDate } = require('../utils/date');
 const { normalizeImageFields } = require('../utils/imageFields');
 const { normalizePublicImageSet, normalizePublicImages, stripLargeInlineImage } = require('../utils/publicImages');
+const { syncPartnerAccountStatus } = require('../utils/partnerApproval');
 const { rejectInvalidObjectId } = require('../utils/security');
 const router = express.Router();
 const BOOKABLE_ROOM_STATUSES = ['active', 'available'];
@@ -719,6 +720,7 @@ router.put('/:id/approval', protect, authorizeAdmin('manage_properties'), async 
     hotel.status = approvalStatus === 'approved' ? 'active' : 'inactive';
     if (reason) hotel.adminRemarks = String(reason).trim();
     await hotel.save();
+    if (hotel.partnerId) await syncPartnerAccountStatus(hotel.partnerId, approvalStatus);
     await logAdminAction({
       actor: req.user,
       action: `property_${approvalStatus}`,
@@ -748,6 +750,7 @@ router.put('/:id/correction-request', protect, authorizeAdmin('manage_properties
     hotel.approvalStatus = 'correction_required';
     hotel.adminRemarks = String(reason).trim();
     await hotel.save();
+    if (hotel.partnerId) await syncPartnerAccountStatus(hotel.partnerId, 'correction_required');
     await logAdminAction({
       actor: req.user,
       action: 'property_correction_requested',

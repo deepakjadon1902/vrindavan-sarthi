@@ -489,7 +489,7 @@ const PartnerInventory = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="partner-screen space-y-6">
       <div>
         <h2 className="font-heading text-xl font-bold text-foreground">Inventory & Booking Engine</h2>
         <p className="font-body text-xs text-muted-foreground">Room types → room numbers → per-room calendar blocks.</p>
@@ -708,7 +708,7 @@ const PartnerInventory = () => {
         ) : rooms.length === 0 ? (
           <p className="font-body text-sm text-muted-foreground">Add room numbers to view date-wise occupancy.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-w-full overflow-x-auto" role="region" aria-label="Room occupancy by date" tabIndex={0}>
             <div className="min-w-[860px]">
               <div className="grid gap-1" style={{ gridTemplateColumns: `110px repeat(${matrixDays.length}, minmax(44px, 1fr))` }}>
                 <div className="rounded-md bg-muted px-2 py-2 font-body text-xs font-bold text-muted-foreground">Room</div>

@@ -113,10 +113,25 @@ const releaseBookingInventory = async (bookingOrId, { processWaitlist = true } =
   if (!booking) return { released: 0 };
 
   const result = await RoomUnitBookingDay.deleteMany({ bookingId: booking._id });
-  booking.inventoryReleasedAt = booking.inventoryReleasedAt || new Date();
-  if (typeof booking.save === 'function') await booking.save();
+  const alreadyMarkedInMemory = Boolean(booking.inventoryReleasedAt);
+  const releasedAt = booking.inventoryReleasedAt || new Date();
+  const isPersistedDocument = Boolean(booking.$__ && !booking.isNew);
+  const marked = isPersistedDocument
+    ? await Booking.updateOne(
+      { _id: booking._id, inventoryReleasedAt: { $exists: false } },
+      { $set: { inventoryReleasedAt: releasedAt } }
+    )
+    : { modifiedCount: booking.inventoryReleasedAt ? 0 : 1 };
+  const markedCount = Number(marked.modifiedCount ?? marked.nModified ?? 0);
+  booking.inventoryReleasedAt = booking.inventoryReleasedAt || releasedAt;
+  if (markedCount === 0 && (isPersistedDocument || alreadyMarkedInMemory)) {
+    // The atomic marker already belongs to another caller. Do not save a stale
+    // document over a newer booking state or process the waitlist twice.
+    return { released: result.deletedCount || 0, alreadyReleased: true };
+  }
+  if (typeof booking.save === 'function' && booking.isNew) await booking.save();
 
-  if (processWaitlist && booking.roomTypeId) {
+  if (processWaitlist && booking.roomTypeId && markedCount > 0) {
     try {
       await processRoomTypeWaitlist({ roomTypeId: booking.roomTypeId, max: 50 });
     } catch {
@@ -125,6 +140,34 @@ const releaseBookingInventory = async (bookingOrId, { processWaitlist = true } =
   }
 
   return { released: result.deletedCount || 0 };
+};
+
+const resetRazorpayPaymentAttempt = async (booking, { status = 'dismissed', reason = 'customer_payment_attempt_reset' } = {}) => {
+  if (!booking || booking.paymentStatus === 'paid') return booking;
+  const orderId = String(booking.razorpayOrderId || '').trim();
+  const paymentId = String(booking.razorpayPaymentId || '').trim();
+  if (orderId || paymentId) {
+    booking.paymentOrderHistory = [
+      ...(Array.isArray(booking.paymentOrderHistory) ? booking.paymentOrderHistory : []),
+      {
+        orderId: orderId || undefined,
+        paymentId: paymentId || undefined,
+        status,
+        amountPaise: payableAmountForBooking(booking) * 100,
+        currency: 'INR',
+        recordedAt: new Date(),
+        reason,
+      },
+    ].slice(-20);
+  }
+  booking.razorpayOrderId = undefined;
+  booking.razorpayPaymentId = undefined;
+  booking.razorpaySignature = undefined;
+  booking.razorpayStatus = status;
+  booking.paymentStatus = 'pending';
+  booking.paymentFailedAt = undefined;
+  await booking.save();
+  return booking;
 };
 
 const tryReserveRoomUnitsForBooking = async ({
@@ -357,6 +400,7 @@ module.exports = {
   getPaymentHoldMinutes,
   getPaymentHoldExpiresAt,
   hasExpectedInventoryLocks,
+  resetRazorpayPaymentAttempt,
   tryReserveRoomUnitsForBooking,
   releaseBookingInventory,
   markBookingPaymentPaid,

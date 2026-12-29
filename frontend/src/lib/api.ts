@@ -1,5 +1,6 @@
-import axios, { type AxiosRequestConfig } from 'axios';
+import axios, { type AxiosError, type AxiosRequestConfig } from 'axios';
 import { resolveApiBaseUrl } from './apiBaseUrl';
+import { isDeviceOffline, reportRequestFailure, reportRequestSuccess } from './networkState';
 
 export const API_BASE_URL = resolveApiBaseUrl(import.meta.env.MODE, import.meta.env.VITE_API_BASE_URL);
 
@@ -32,10 +33,49 @@ export const resolveBackendAssetUrl = (value?: string | null): string => {
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
-  // Prevent pages from hanging forever if backend/proxy is down or slow.
-  // Image uploads can legitimately take longer than a simple list fetch.
-  timeout: 30000,
+  // Render's free service can take about a minute to wake on the first Android request.
+  timeout: import.meta.env.MODE === 'android' ? 75000 : 30000,
 });
+
+type ReadRetryConfig = AxiosRequestConfig & { __vvsReadRetry?: number };
+const isReadRequest = (config?: AxiosRequestConfig) => String(config?.method || 'get').toLowerCase() === 'get';
+const isRetryableStatus = (status?: number) => !status || [502, 503, 504].includes(status);
+const waitBeforeReadRetry = () => new Promise<void>((resolve) => window.setTimeout(resolve, 450));
+
+api.interceptors.response.use(
+  async (response) => {
+    if (response.status >= 500) {
+      reportRequestFailure({ response });
+      const config = response.config as ReadRetryConfig;
+      if (isReadRequest(config) && isRetryableStatus(response.status) && !config.__vvsReadRetry && !isDeviceOffline()) {
+        config.__vvsReadRetry = 1;
+        await waitBeforeReadRetry();
+        return api.request(config);
+      }
+    } else {
+      reportRequestSuccess();
+    }
+    return response;
+  },
+  async (error: AxiosError) => {
+    reportRequestFailure(error);
+    const config = error.config as ReadRetryConfig | undefined;
+    const canRetry = Boolean(
+      config &&
+      isReadRequest(config) &&
+      !config.__vvsReadRetry &&
+      !axios.isCancel(error) &&
+      isRetryableStatus(error.response?.status) &&
+      !isDeviceOffline(),
+    );
+    if (canRetry && config) {
+      config.__vvsReadRetry = 1;
+      await waitBeforeReadRetry();
+      return api.request(config);
+    }
+    return Promise.reject(error);
+  },
+);
 
 export const withAuth = (token?: string | null): AxiosRequestConfig => {
   if (!token) return {};

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import ListingCard from '@/components/shared/ListingCard';
+import { Input } from '@/components/ui/input';
 import LocationDiscoverySection from '@/components/discovery/LocationDiscoverySection';
 import { useUserGeolocation } from '@/hooks/useUserGeolocation';
 import {
@@ -337,9 +338,9 @@ const Hotels = () => {
   }, [selectedLandmark, activeLandmarkObj, propertyFilter, searchQuery, filtered.length, coords]);
 
   return (
-    <div className="min-h-screen bg-[#fdfcf9] pt-16 sm:pt-20 pb-16 text-slate-800 overflow-x-clip w-full max-w-[100vw]">
+    <div className="min-h-screen w-full max-w-[100vw] overflow-x-clip bg-[var(--color-background)] pb-16 pt-16 text-[var(--color-text-primary)] lg:pt-[72px]">
       {/* ===== AIRBNB-INSPIRED FILTER & SEARCH BAR ===== */}
-      <section className="border-b border-neutral-200/80 bg-white sticky top-16 sm:top-20 z-30 shadow-[0_2px_8px_rgba(15,23,42,0.04)] backdrop-blur-md overflow-x-clip max-w-full">
+      <section className="sticky top-16 z-30 max-w-full overflow-x-clip border-b border-[var(--color-border)] bg-white/95 shadow-[var(--shadow-card)] backdrop-blur-md lg:top-[72px]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-3 space-y-2.5">
           {/* Row 1: Category Filter Tabs & Compact Search Bar */}
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
@@ -354,8 +355,8 @@ const Hotels = () => {
                     onClick={() => handleCategorySelect(tab.type)}
                     className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-body text-xs font-semibold whitespace-nowrap shrink-0 transition-all duration-200 ${
                       active
-                        ? 'bg-slate-900 text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 bg-neutral-100/70'
+                        ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary)] shadow-xs font-bold'
+                        : 'bg-[var(--color-surface-muted)] text-[var(--color-text-secondary)] hover:bg-[var(--color-primary-soft)] hover:text-[var(--color-primary)]'
                     }`}
                   >
                     {tab.type === 'dharamshala' ? (
@@ -373,7 +374,7 @@ const Hotels = () => {
             <div className="flex items-center gap-2 w-full lg:w-auto">
               <div className="relative flex-1 lg:w-72">
                 <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
+                <Input
                   type="text"
                   placeholder="Filter by hotel, area, temple..."
                   value={searchQuery}
@@ -385,7 +386,7 @@ const Hotels = () => {
                     else next.delete('q');
                     setSearchParams(next, { replace: true });
                   }}
-                  className="w-full rounded-full border border-neutral-300 bg-slate-50/80 pl-9 pr-8 py-1.5 font-body text-xs font-semibold text-slate-900 placeholder:text-slate-400 outline-none focus:border-slate-900 focus:bg-white transition-colors"
+                  className="min-h-12 rounded-[var(--radius-input)] bg-[var(--color-surface-muted)] pl-10 pr-8 font-body text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white"
                 />
                 {searchQuery && (
                   <button

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const crypto = require('crypto');
 
 const Hotel = require('../models/Hotel');
 const RoomType = require('../models/RoomType');
@@ -364,6 +365,28 @@ const createBookingQuote = async ({
     ? await getRoomTypeAvailability({ hotelId, roomTypeId, checkIn: start, checkOut: end, quantity, hasPet })
     : null;
 
+  const quoteExpiresAt = new Date(new Date(now).getTime() + 10 * 60 * 1000);
+  const quoteId = crypto.createHash('sha256').update(JSON.stringify({
+    hotelId: String(hotel._id),
+    roomTypeId: String(roomType._id),
+    ratePlanId: String(ratePlan._id),
+    checkIn: start.toISOString(),
+    checkOut: end.toISOString(),
+    roomQuantity: quantity,
+    adults: occupancy.totalAdults,
+    children: occupancy.totalChildren,
+    nightlyBreakdown: rate.nightlyBreakdown.map((row) => ({
+      date: new Date(row.date).toISOString(),
+      price: row.price,
+      quantity: row.quantity,
+      amount: row.amount,
+      source: row.source,
+    })),
+    totalAmount: money.totalAmount,
+    advanceAmount: money.advanceAmount,
+    paymentOption: money.paymentOption,
+  })).digest('hex').slice(0, 32);
+
   return {
     hotel,
     roomType,
@@ -395,7 +418,9 @@ const createBookingQuote = async ({
       advanceAmount: money.advanceAmount,
       balanceAmount: money.balanceAmount,
       paymentOption: money.paymentOption,
-      quoteExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      quoteId,
+      quotedAt: new Date(now),
+      quoteExpiresAt,
       inventoryAvailable: availability ? availability.inventoryAvailable : undefined,
       availableCount: availability ? availability.availableCount : undefined,
     },

@@ -363,7 +363,11 @@ async function calculatePartnerOnboardingStatus(partnerIdOrUser, targetHotelId =
     title: 'Submit for Admin Verification & Approval',
     status: step13Status,
     missingDetails: step13Missing,
-    actionLabel: hotel?.approvalStatus === 'approved' ? 'Listing Live' : (hotel?.partnerSubmitted ? 'Under Review' : 'Submit for Approval'),
+    actionLabel: hotel?.approvalStatus === 'approved' &&
+      ['active', 'published'].includes(String(hotel?.status || '')) &&
+      user.partnerStatus === 'approved'
+      ? 'Listing Live'
+      : (hotel?.partnerSubmitted ? 'Under Review' : 'Submit for Approval'),
     actionUrl: '/partner/dashboard',
     correctionReason: hotel?.adminRemarks || '',
     updatedAt: hotel?.updatedAt || null,
@@ -380,7 +384,23 @@ async function calculatePartnerOnboardingStatus(partnerIdOrUser, targetHotelId =
     steps.find((s) => s.status === 'locked');
 
   const isReadyForSubmission = first11Completed && !hotel?.partnerSubmitted && hotel?.approvalStatus !== 'approved';
-  const isApproved = hotel?.approvalStatus === 'approved' && user.partnerStatus === 'approved';
+  const isListingLive = Boolean(
+    hotel?.approvalStatus === 'approved' &&
+    ['active', 'published'].includes(String(hotel?.status || '')) &&
+    user.partnerStatus === 'approved'
+  );
+  const isApproved = isListingLive;
+  const onboardingState = hotel?.approvalStatus === 'correction_required' || user.partnerStatus === 'correction_required'
+    ? 'correction_required'
+    : isListingLive
+      ? 'live'
+      : hotel?.approvalStatus === 'approved' || user.partnerStatus === 'approved'
+        ? 'approved'
+        : hotel?.partnerSubmitted && hotel.approvalStatus === 'pending' && overallProgressPercent === 100
+          ? 'under_review'
+          : first11Completed && !hotel?.partnerSubmitted
+            ? 'ready_for_submission'
+            : 'setup_incomplete';
 
   // Construct in-app reminders
   const reminders = [];
@@ -473,6 +493,8 @@ async function calculatePartnerOnboardingStatus(partnerIdOrUser, targetHotelId =
     nextActionUrl: nextIncomplete ? nextIncomplete.actionUrl : '/partner/dashboard',
     isReadyForSubmission,
     isApproved,
+    isListingLive,
+    onboardingState,
     steps,
     reminders,
     evaluatedAt: new Date().toISOString(),

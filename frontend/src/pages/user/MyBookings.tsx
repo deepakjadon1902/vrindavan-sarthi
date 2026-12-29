@@ -1,3 +1,4 @@
+import BookingReference from '@/components/shared/BookingReference';
 import type { MouseEvent } from 'react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -219,7 +220,7 @@ const MyBookings = () => {
   };
 
   return (
-      <div className="min-h-screen px-4 pb-16 pt-28 xl:pt-32">
+      <div className="phase4-account px-4 pb-16 pt-28 xl:pt-32">
         <div className="container relative mx-auto max-w-6xl">
           <div className="mb-6 flex flex-col gap-4 border-b border-border/70 pb-6 md:flex-row md:items-end md:justify-between">
             <div>
@@ -250,12 +251,15 @@ const MyBookings = () => {
           </div>
 
           <div className="mb-6 rounded-lg border border-border bg-white p-1 shadow-[0_12px_30px_hsl(224_34%_12%_/_0.05)]">
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filter bookings">
               {filters.map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setFilter(tab)}
-                  className={`inline-flex min-h-10 items-center gap-2 rounded-md px-3.5 py-2 font-body text-sm font-bold whitespace-nowrap transition-colors ${
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === tab}
+                  className={`inline-flex min-h-12 items-center gap-2 rounded-md px-3.5 py-2 font-body text-sm font-bold whitespace-nowrap transition-colors ${
                     filter === tab
                       ? 'bg-brand-black text-white shadow-[0_8px_18px_hsl(224_38%_10%_/_0.16)]'
                       : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
@@ -332,20 +336,20 @@ const MyBookings = () => {
                       </div>
 
                       <div className="flex min-w-0 flex-1 flex-col">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="min-w-0 break-all font-body text-[10px] font-bold uppercase tracking-[0.16em] text-brand-crimson">{b.bookingId}</p>
-                          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                        <div className="booking-heading">
+                          <div className="booking-heading-details text-brand-crimson"><BookingReference value={b.bookingId} /></div>
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                             {b.isWaitlisted && !b.waitlistAssignedAt && (
                               <span className="rounded-full border border-brand-saffron/30 bg-brand-saffron/10 px-2 py-1 font-body text-[10px] font-bold text-brand-saffron">
                                 Waitlist
                               </span>
                             )}
-                            <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 font-body text-[10px] font-bold capitalize ${sb.cls}`}>
-                              <SIcon size={11} /> {formatStatus(b.bookingStatus)}
+                            <span className={`booking-status border font-body font-semibold ${sb.cls}`}>
+                              <SIcon size={11} className="shrink-0" aria-hidden="true" /> {formatStatus(b.bookingStatus)}
                             </span>
                           </div>
                         </div>
-                        <h3 className="mt-2 line-clamp-2 break-words font-body text-[18px] font-bold leading-6 text-foreground">
+                        <h3 className="mt-2 [overflow-wrap:anywhere] font-body text-[18px] font-bold leading-6 text-foreground">
                           {b.itemName}
                         </h3>
 

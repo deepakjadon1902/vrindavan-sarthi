@@ -4,14 +4,15 @@ import { api, API_BASE_URL } from '@/lib/api';
 import { ANDROID_OAUTH_CONFIG } from '@/lib/androidOAuthRuntimeConfig';
 import { normalizeOAuthRedirectPath } from '@/lib/oauthHandoff';
 import type { AndroidOAuthConfig } from '@/lib/androidOAuthConfig';
+import { ANDROID_OAUTH_PENDING_KEY, openAndroidOAuthStorage } from '@/lib/androidAuthStorage';
 
-const PENDING_STORAGE_KEY = 'vvs_android_oauth_v2_pending';
+const PENDING_STORAGE_KEY = ANDROID_OAUTH_PENDING_KEY;
 const TRANSACTION_TTL_MS = 5 * 60 * 1000;
 const HANDOFF_TTL_MS = 2 * 60 * 1000;
 const BASE64URL_32_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const PKCE_VERIFIER_PATTERN = /^[A-Za-z0-9._~-]{43,128}$/;
 const HANDOFF_CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-const CALLBACK_ERRORS = new Set(['oauth_cancelled', 'oauth_expired', 'oauth_failed', 'account_link_required']);
+const CALLBACK_ERRORS = new Set(['oauth_cancelled', 'oauth_expired', 'oauth_failed', 'account_link_required', 'partner_account_required']);
 const exchangesInFlight = new Set<string>();
 
 export interface AndroidOAuthSecureStorage {
@@ -48,10 +49,7 @@ export const loadAndroidOAuthSecureStorage = async (
   if (platform !== 'android') {
     throw safeError('Secure Android Google sign-in storage is unavailable on this platform.');
   }
-  // The plugin has a plaintext web implementation. This platform check must
-  // remain before the import or any plugin method call so web never uses it.
-  const { SecureStorage } = await import('@aparajita/capacitor-secure-storage');
-  return SecureStorage;
+  return openAndroidOAuthStorage();
 };
 
 const toBase64Url = (bytes: Uint8Array): string => {
@@ -187,6 +185,7 @@ export const startAndroidGoogleOAuth = async (
     storage?: AndroidOAuthSecureStorage;
     cryptoApi?: Crypto;
     now?: number;
+    restartPending?: boolean;
     openBrowser?: (url: string) => Promise<unknown>;
   } = {}
 ): Promise<void> => {
@@ -214,7 +213,7 @@ export const startAndroidGoogleOAuth = async (
   } catch {
     throw safeError('Secure Android Google sign-in storage is unavailable. Please try again later.');
   }
-  if (existing) {
+  if (existing && (!options.restartPending || existing.handoffCode || exchangesInFlight.has(existing.clientTransactionId))) {
     throw safeError('An Android Google sign-in is already pending. Finish it or wait for it to expire before starting another.');
   }
 
@@ -261,13 +260,14 @@ const exchangePendingLocked = async (
     exchange: (payload: { client: 'android'; code: string; client_transaction_id: string; code_verifier: string }) => Promise<{
       token?: unknown;
       redirectPath?: unknown;
+      user?: unknown;
     }>;
-    completeOAuth: (token: string) => Promise<{ success: boolean }>;
+    completeOAuth: (token: string, user?: unknown) => Promise<{ success: boolean }>;
     now?: number;
   }
 ): Promise<AndroidOAuthOutcome> => {
   const transactionId = pending.clientTransactionId;
-  let response: { token?: unknown; redirectPath?: unknown };
+  let response: { token?: unknown; redirectPath?: unknown; user?: unknown };
   try {
     response = await dependencies.exchange({
       client: 'android',
@@ -288,7 +288,9 @@ const exchangePendingLocked = async (
 
   let authResult: { success: boolean };
   try {
-    authResult = await dependencies.completeOAuth(response.token);
+    authResult = response.user === undefined
+      ? await dependencies.completeOAuth(response.token)
+      : await dependencies.completeOAuth(response.token, response.user);
   } catch {
     authResult = { success: false };
   }

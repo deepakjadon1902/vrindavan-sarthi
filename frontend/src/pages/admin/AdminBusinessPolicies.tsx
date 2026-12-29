@@ -379,21 +379,21 @@ export const AdminBusinessPolicies: React.FC = () => {
       {activeTab === 'platform' && (
         <div className="space-y-6">
           <div className="bg-white rounded-xl border border-stone-200 shadow-sm p-6">
-            <div className="flex items-center justify-between pb-4 border-b">
+            <div className="admin-policy-header flex flex-col gap-3 pb-4 border-b sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-lg font-bold text-stone-900">Commercial Hotel — Full Payment Default Policy</h2>
                 <p className="text-sm text-stone-500">
                   Applied to all commercial hotel 100% online bookings that do not have property-specific custom overrides.
                 </p>
               </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs bg-stone-100 text-stone-700 px-3 py-1 rounded-full font-mono">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="whitespace-nowrap text-xs bg-stone-100 text-stone-700 px-3 py-1 rounded-full font-mono">
                   Version: v{platformPolicy?.version || 1}
                 </span>
                 {!editingPlatform ? (
                   <button
                     onClick={() => setEditingPlatform(true)}
-                    className="px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary/90 transition"
+                    className="admin-policy-action px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary/90 transition"
                   >
                     Edit Default Tiers
                   </button>

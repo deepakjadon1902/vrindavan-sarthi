@@ -109,13 +109,13 @@ const AdminDashboard = () => {
           <p className="text-xs text-muted-foreground mt-0.5">Live operational metrics and financial equilibrium</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-lg border border-border">
+        <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
+            <div className="grid w-full grid-cols-2 gap-1 rounded-lg border border-border bg-muted/60 p-1 sm:flex sm:w-auto sm:flex-wrap xl:flex-nowrap">
             {PERIODS.map((p) => (
               <button
                 key={p.id}
                 onClick={() => setPeriod(p.id)}
-                className={`px-2.5 py-1 text-xs rounded-md font-medium transition-colors ${
+                className={`min-w-0 whitespace-nowrap rounded-md px-2.5 py-2 text-xs font-medium transition-colors sm:py-1 ${
                   period === p.id
                     ? 'bg-brand-crimson text-white shadow-sm'
                     : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -131,6 +131,7 @@ const AdminDashboard = () => {
             disabled={loading}
             className="p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg border border-border transition-colors"
             title="Refresh Data"
+            aria-label="Refresh dashboard data"
           >
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
           </button>

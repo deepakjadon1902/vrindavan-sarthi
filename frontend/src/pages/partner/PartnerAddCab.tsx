@@ -257,7 +257,7 @@ const PartnerAddCab = () => {
   const { page, setPage, pageItems } = useRecordPagination(filtered, [search]);
 
   return (
-    <div className="space-y-6">
+    <div className="partner-screen space-y-6">
       <div>
         <h2 className="font-heading text-xl font-bold text-foreground">My Cabs</h2>
         <p className="font-body text-xs text-muted-foreground">
@@ -514,7 +514,7 @@ const PartnerAddCab = () => {
                     {c.driverName} ({c.driverPhone})
                   </td>
                   <td className="px-4 py-3">
-                    <span className={`font-body text-xs px-2 py-1 rounded-full ${statusBadge(c.approvalStatus)}`}>
+                    <span className={`inline-flex whitespace-nowrap font-body text-xs px-2 py-1 rounded-full ${statusBadge(c.approvalStatus)}`}>
                       {c.approvalStatus}
                     </span>
                   </td>
@@ -525,9 +525,10 @@ const PartnerAddCab = () => {
                     <div className="flex items-center justify-end gap-2">
                       <button
                         onClick={() => handleEdit(c)}
-                        className="p-1.5 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                        aria-label={`Edit ${c.vehicleName || 'cab'}`}
                       >
-                        <Pencil size={14} />
+                        <Pencil size={18} />
                       </button>
                       {deleteConfirm === c._id ? (
                         <div className="flex items-center gap-1">
@@ -547,9 +548,10 @@ const PartnerAddCab = () => {
                       ) : (
                         <button
                           onClick={() => setDeleteConfirm(c._id)}
-                          className="p-1.5 rounded hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
+                          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
+                          aria-label={`Delete ${c.vehicleName || 'cab'}`}
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={18} />
                         </button>
                       )}
                     </div>

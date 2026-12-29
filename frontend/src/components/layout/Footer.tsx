@@ -18,7 +18,9 @@ const Footer = () => {
     travel: [
       { name: 'My Bookings', path: '/bookings' },
       { name: 'Guest Profile', path: '/profile' },
-      { name: 'Become a Hotel/Cab Partner', path: '/register?role=partner' },
+      { name: 'Become a Hotel Partner', path: '/register?role=partner&businessType=hotel' },
+      { name: 'Become a Cab Partner', path: '/register?role=partner&businessType=cab' },
+      { name: 'Partner Login', path: '/login?staff=1&role=partner' },
     ],
     support: [
       { name: 'About Vrindavan Sarthi', path: '/about' },
@@ -36,20 +38,20 @@ const Footer = () => {
   };
 
   return (
-    <footer className="bg-slate-950 text-slate-300 border-t border-slate-800">
+    <footer className="border-t border-[var(--green-700)] bg-[var(--green-800)] text-white">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-14">
         {/* Top Quick-Contact Bar */}
         <div className="mb-12 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
           <a
             href={`tel:${COMPANY_PHONE}`}
-            className="group flex items-center gap-3.5 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 transition-all duration-200 hover:border-amber-500/40 hover:bg-slate-900 min-w-0 w-full"
+            className="group flex min-h-20 w-full min-w-0 items-center gap-3.5 rounded-[var(--radius-property-card)] border border-[var(--green-700)] bg-[var(--green-700)]/40 p-4 transition-all duration-200 hover:border-[var(--color-accent)] hover:bg-[var(--green-700)]"
           >
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-400 group-hover:scale-105 transition-transform">
               <Phone size={20} />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="font-body text-xs font-semibold text-slate-400">Direct Pilgrim Helpline</p>
-              <p className="font-body text-sm font-bold text-white group-hover:text-amber-400 transition-colors truncate">
+              <p className="font-ui text-xs font-semibold text-[var(--green-200)]">Direct Pilgrim Helpline</p>
+              <p className="font-ui text-sm font-bold text-white group-hover:text-[var(--gold-300)] transition-colors truncate">
                 {COMPANY_PHONE}
               </p>
             </div>
@@ -59,14 +61,14 @@ const Footer = () => {
             href={`https://wa.me/${COMPANY_PHONE_DIGITS}?text=Jai%20Shree%20Krishna!%20I%20am%20looking%20for%20stay%20in%20Vrindavan.`}
             target="_blank"
             rel="noreferrer"
-            className="group flex items-center gap-3.5 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 transition-all duration-200 hover:border-emerald-500/40 hover:bg-slate-900 min-w-0 w-full"
+            className="group flex min-h-20 w-full min-w-0 items-center gap-3.5 rounded-[var(--radius-property-card)] border border-[var(--green-700)] bg-[var(--green-700)]/40 p-4 transition-all duration-200 hover:border-[var(--green-300)] hover:bg-[var(--green-700)]"
           >
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400 group-hover:scale-105 transition-transform">
               <MessageCircle size={20} />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="font-body text-xs font-semibold text-slate-400">Instant WhatsApp Enquiry</p>
-              <p className="font-body text-sm font-bold text-white group-hover:text-emerald-400 transition-colors truncate">
+              <p className="font-ui text-xs font-semibold text-[var(--green-200)]">Instant WhatsApp Enquiry</p>
+              <p className="font-ui text-sm font-bold text-white group-hover:text-[var(--green-300)] transition-colors truncate">
                 Chat with Braj Coordinator
               </p>
             </div>
@@ -76,14 +78,14 @@ const Footer = () => {
             href={COMPANY_MAP_URL}
             target="_blank"
             rel="noreferrer"
-            className="group flex items-center gap-3.5 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 transition-all duration-200 hover:border-sky-500/40 hover:bg-slate-900 min-w-0 w-full"
+            className="group flex min-h-20 w-full min-w-0 items-center gap-3.5 rounded-[var(--radius-property-card)] border border-[var(--green-700)] bg-[var(--green-700)]/40 p-4 transition-all duration-200 hover:border-[var(--green-300)] hover:bg-[var(--green-700)]"
           >
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-400 group-hover:scale-105 transition-transform">
               <MapPin size={20} />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="font-body text-xs font-semibold text-slate-400">Location in Holy Braj</p>
-              <p className="font-body text-sm font-bold text-white truncate group-hover:text-sky-400 transition-colors">
+              <p className="font-ui text-xs font-semibold text-[var(--green-200)]">Location in Holy Braj</p>
+              <p className="font-ui text-sm font-bold text-white truncate group-hover:text-[var(--green-300)] transition-colors">
                 {COMPANY_ADDRESS_LINE}
               </p>
             </div>
@@ -204,7 +206,7 @@ const Footer = () => {
         {/* Bottom Strip */}
         <div className="mt-12 pt-6 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
           <p className="font-body text-xs text-slate-500">
-            © {new Date().getFullYear()} {settings.siteName}. All rights reserved. Built for yatris across the sacred Braj Mandal.
+            © 2026 Vrindavan Sarthi. All rights reserved.
           </p>
           <div className="flex items-center gap-1.5 font-body text-xs font-medium text-slate-500">
             <ShieldCheck size={14} className="text-emerald-500 shrink-0" />
