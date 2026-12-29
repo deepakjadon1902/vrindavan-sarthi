@@ -25,7 +25,7 @@ The confidential administrator access mechanism and existing authorization contr
 - Frontend: 147/147 tests passed.
 - Backend focused suite: 23/23 passed.
 - Stage 1 targeted suite: 41/41 passed.
-- Google OAuth V2 local suite: 20/20 passed.
+- Google OAuth V2 local suite: 25/25 passed, including multi-domain origin binding.
 - Strict route audit: 84/84 passed.
 - Website and Android-mode builds: passed.
 - Verified Capacitor synchronization: passed.
@@ -72,4 +72,15 @@ Before release preparation can continue, the project owner must provide:
 ## Handover decision
 
 The application is not handed over as production-released. It is handed over as a locally verified, release-candidate source state with explicit remaining gates. No Stage 5 or additional development stage is created.
+
+## OAuth branding correction handoff
+
+VRS-QA-004 now has a code-level correction and 25/25 OAuth test evidence. The
+canonical public host is `www.vrindavansarthi.com`; the Vercel `.com` apex
+redirects to it, and the OAuth V2 route is proxied narrowly to the existing
+Render backend with no-store headers. The owner must apply the documented
+Render environment values and register the exact `www` callback in Google
+Cloud, then perform a genuine account chooser/login/logout/account-switching
+verification. The existing Render callback should remain registered for
+rollback until the migration is accepted.
 

@@ -9,6 +9,9 @@ const oauthTransactionSchema = new mongoose.Schema(
     redirectPath: { type: String, default: '/', required: true },
     googleCallbackUri: { type: String, required: true },
     clientCallbackUrl: { type: String, required: true, immutable: true },
+    // Website transactions retain the originating allowlisted domain so the
+    // common Google callback can return the handoff to the same site.
+    webOrigin: { type: String, default: undefined, immutable: true },
     clientTransactionId: {
       type: String,
       required: function isAndroidTransaction() { return this.client === 'android'; },

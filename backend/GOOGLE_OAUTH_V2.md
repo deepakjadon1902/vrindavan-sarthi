@@ -27,6 +27,68 @@ never put credentials in source control:
   leaves website V2 available. This is the Android client's return URL,
   separate from Google's backend callback in `GOOGLE_OAUTH_V2_CALLBACK_URI`.
 
+## Production website hostname and Vercel proxy
+
+The canonical public website hostname is `www.vrindavansarthi.com`. The apex
+domain `vrindavansarthi.com` currently returns a permanent redirect to the
+`www` hostname, so Google must be registered with the `www` callback rather
+than an apex callback that would redirect during the OAuth transaction.
+
+The frontend Vercel configuration keeps the existing Render backend and adds a
+narrow, first-priority proxy for `/api/auth/google/v2/:path*`. The generic
+`/api/:path*` proxy remains as the fallback for other API routes, and the React
+SPA fallback remains last. V2 responses receive `no-store` and `no-referrer`
+headers. The apex `.com` hostname is redirected to the canonical `www` host
+before application routing; `/.well-known` remains excluded from that redirect.
+
+Set these values in the **production Render environment** after adding the
+matching callback URI to the same Google OAuth client. Do not put client
+secrets in the frontend or source control:
+
+```text
+GOOGLE_OAUTH_V2_CALLBACK_URI=https://www.vrindavansarthi.com/api/auth/google/v2/callback
+GOOGLE_OAUTH_V2_WEB_CALLBACK_URL=https://www.vrindavansarthi.com/auth/google/callback
+FRONTEND_BASE_URL=https://www.vrindavansarthi.com
+CORS_ORIGINS=https://www.vrindavansarthi.in,https://www.vrindavansarthi.com
+```
+
+If other approved production origins are required by existing clients, retain
+them in `CORS_ORIGINS`; do not add them to the OAuth return-origin allowlist.
+
+Keep the existing Render callback registered during migration for rollback:
+
+```text
+https://vrindavan-sarthi-gla3.onrender.com/api/auth/google/v2/callback
+```
+
+The active `GOOGLE_OAUTH_V2_CALLBACK_URI` must be the `www` website URL. The
+Render URL must not remain the active value if the Google account chooser is
+to identify the public website domain.
+
+### Multi-domain website handoff
+
+The frontend sends only its current `window.location.origin` as the
+`site_origin` hint. The backend accepts only these two production origins:
+
+```text
+https://www.vrindavansarthi.in
+https://www.vrindavansarthi.com
+```
+
+The hint is validated against that explicit allowlist, stored immutably with
+the OAuth transaction, and used only to construct the fixed
+`/auth/google/callback` handoff URL. The OAuth state, nonce, PKCE verifier and
+one-time handoff code remain bound to the transaction. The exchange also
+requires the same allowlisted origin, so a code started on `.in` cannot be
+exchanged from `.com`, or vice versa. Android does not use `site_origin` and
+continues to use its existing configured App Link handoff.
+
+`FRONTEND_BASE_URL` remains one URL, not a comma-separated list. It is the
+canonical fallback when a legacy website client omits `site_origin`; production
+must keep it set to `https://www.vrindavansarthi.com`. `CORS_ORIGINS` remains
+the existing comma-separated CORS setting and must contain both `www` website
+origins; it is not used as an unrestricted OAuth redirect list.
+
 The locked `google-auth-library` 10.9.1 declares Node.js `>=18`. Verify the
 staging/runtime major version is at least 18 before deployment. This phase does
 not change the production runtime.

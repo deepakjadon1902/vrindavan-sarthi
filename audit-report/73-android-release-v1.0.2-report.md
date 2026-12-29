@@ -64,3 +64,8 @@ All four were absent in the current shell. The keystore must remain outside the 
 
 After all critical Stage 4 gates pass and the release owner approves version `1.0.2` / code `4`, build the Android-mode frontend, run the verified synchronization workflow, supply the existing authorized upload signing environment, generate the release AAB, validate its application ID/version/signing identity, calculate its SHA-256, and then stop for explicit Play Console upload approval.
 
+The VRS-QA-004 correction does not require an Android rebuild. It changes the
+website Vercel routing and the backend production OAuth environment only; the
+Android bundle remains unchanged until a new owner-approved release build is
+requested.
+
