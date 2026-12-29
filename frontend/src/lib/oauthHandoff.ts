@@ -156,6 +156,7 @@ export const startWebsiteGoogleOAuth = async (
     startUrl.searchParams.set('code_challenge', challenge);
     startUrl.searchParams.set('code_challenge_method', 'S256');
     startUrl.searchParams.set('redirect_path', normalizeOAuthRedirectPath(redirectPath) || '/');
+    startUrl.searchParams.set('site_origin', new URL(origin).origin);
 
     (options.assign || ((url) => window.location.assign(url)))(startUrl.toString());
   } catch {
@@ -165,10 +166,12 @@ export const startWebsiteGoogleOAuth = async (
 };
 
 export const exchangeWebsiteGoogleOAuth = async (code: string, verifier: string) => {
+  const siteOrigin = typeof window !== 'undefined' ? window.location.origin : undefined;
   const response = await api.post('/auth/google/v2/exchange', {
     client: 'web',
     code,
     code_verifier: verifier,
+    ...(siteOrigin ? { site_origin: siteOrigin } : {}),
   });
   return response.data;
 };

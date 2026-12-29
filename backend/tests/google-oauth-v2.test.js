@@ -19,6 +19,12 @@ const TEST_CONFIG = Object.freeze({
   clientSecret: 'oauth-v2-test-secret',
   googleCallbackUri: 'https://oauth-test.example/api/auth/google/v2/callback',
   webCallbackUrl: 'https://web-test.example/auth/google/callback',
+  frontendOrigin: 'https://web-test.example',
+  webOriginAllowlist: [
+    'https://web-test.example',
+    'https://www.vrindavansarthi.in',
+    'https://www.vrindavansarthi.com',
+  ],
   transactionTtlMs: 5 * 60 * 1000,
   handoffTtlMs: 2 * 60 * 1000,
   processingLeaseMs: 2 * 60 * 1000,
@@ -365,6 +371,93 @@ test('OAuth V2 allows localhost HTTP callbacks only with an explicit non-product
   assert.equal(config.webCallbackUrl, local.GOOGLE_OAUTH_V2_WEB_CALLBACK_URL);
   assert.throws(() => readGoogleOAuthV2Config({ ...local, OAUTH_V2_ALLOW_LOCAL_HTTP: 'false' }));
   assert.throws(() => readGoogleOAuthV2Config({ ...local, NODE_ENV: 'production' }));
+});
+
+test('OAuth V2 production configuration uses the canonical public website hostname', () => {
+  const production = {
+    GOOGLE_CLIENT_ID: 'test-client',
+    GOOGLE_CLIENT_SECRET: 'test-secret',
+    NODE_ENV: 'production',
+    GOOGLE_OAUTH_V2_CALLBACK_URI: 'https://www.vrindavansarthi.com/api/auth/google/v2/callback',
+    GOOGLE_OAUTH_V2_WEB_CALLBACK_URL: 'https://www.vrindavansarthi.com/auth/google/callback',
+  };
+
+  const config = readGoogleOAuthV2Config(production);
+  assert.equal(config.googleCallbackUri, production.GOOGLE_OAUTH_V2_CALLBACK_URI);
+  assert.equal(config.webCallbackUrl, production.GOOGLE_OAUTH_V2_WEB_CALLBACK_URL);
+});
+
+test('OAuth V2 authorization sends the exact configured production callback to Google', async (t) => {
+  const callbackUri = 'https://www.vrindavansarthi.com/api/auth/google/v2/callback';
+  const scenario = await createScenario({
+    configOverrides: {
+      googleCallbackUri: callbackUri,
+      webCallbackUrl: 'https://www.vrindavansarthi.com/auth/google/callback',
+    },
+  });
+  t.after(scenario.close);
+
+  const started = await scenario.begin();
+  assert.equal(started.response.status, 302);
+  assert.equal(scenario.getLastAuthorization().redirect_uri, callbackUri);
+});
+
+test('website OAuth returns each approved domain to its own callback origin', async (t) => {
+  for (const origin of ['https://www.vrindavansarthi.in', 'https://www.vrindavansarthi.com']) {
+    const scenario = await createScenario({
+      configOverrides: {
+        frontendOrigin: 'https://www.vrindavansarthi.com',
+        webOriginAllowlist: [
+          'https://www.vrindavansarthi.in',
+          'https://www.vrindavansarthi.com',
+        ],
+      },
+    });
+    t.after(scenario.close);
+    const started = await scenario.start({ site_origin: origin });
+    assert.equal(started.status, 302);
+    const authorization = new URL(started.headers.get('location'));
+    const state = authorization.searchParams.get('state');
+    scenario.setValidClaims(state && authorization.searchParams.get('nonce'));
+    const callback = await scenario.callback(state);
+    const handoff = new URL(callback.headers.get('location'));
+    assert.equal(handoff.origin, origin);
+    assert.equal(handoff.pathname, '/auth/google/callback');
+    assert.match(handoff.hash, /^#code=[A-Za-z0-9_-]{43}$/);
+  }
+});
+
+test('website OAuth rejects an unallowlisted return origin', async (t) => {
+  const scenario = await createScenario();
+  t.after(scenario.close);
+  const response = await scenario.start({ site_origin: 'https://attacker.example' });
+  assert.equal(response.status, 400);
+  assert.equal(scenario.store.records.size, 0);
+});
+
+test('website OAuth handoff is bound to the originating domain session', async (t) => {
+  const scenario = await createScenario({
+    configOverrides: {
+      frontendOrigin: 'https://www.vrindavansarthi.com',
+      webOriginAllowlist: [
+        'https://www.vrindavansarthi.in',
+        'https://www.vrindavansarthi.com',
+      ],
+    },
+  });
+  t.after(scenario.close);
+
+  const started = await scenario.start({ site_origin: 'https://www.vrindavansarthi.in' });
+  const authorization = new URL(started.headers.get('location'));
+  scenario.setValidClaims(authorization.searchParams.get('nonce'));
+  const callback = await scenario.callback(authorization.searchParams.get('state'));
+  const code = codeFromCallback(callback);
+
+  const wrongDomain = await exchange(scenario, code, { site_origin: 'https://www.vrindavansarthi.com' });
+  assert.equal(wrongDomain.status, 400);
+
+  const correctDomain = await exchange(scenario, code, { site_origin: 'https://www.vrindavansarthi.in' });
+  assert.equal(correctDomain.status, 200);
 });
 
 test('start creates hashed state and nonce; web remains available without Android configuration', async (t) => {

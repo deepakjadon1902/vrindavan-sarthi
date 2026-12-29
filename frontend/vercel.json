@@ -4,12 +4,26 @@
   "redirects": [
     {
       "source": "/:path((?!\\.well-known(?:/|$)|auth/android/callback\\.html$).*)",
+      "has": [{ "type": "host", "value": "^vrindavansarthi\\.com$" }],
+      "destination": "https://www.vrindavansarthi.com/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path((?!\\.well-known(?:/|$)|auth/android/callback\\.html$).*)",
       "has": [{ "type": "host", "value": "^vrindavansarthi\\.in$" }],
       "destination": "https://www.vrindavansarthi.in/:path*",
       "permanent": true
     }
   ],
   "headers": [
+    {
+      "source": "/api/auth/google/v2/:path*",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, private" },
+        { "key": "Pragma", "value": "no-cache" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    },
     {
       "source": "/auth/android/callback.html",
       "headers": [
@@ -41,6 +55,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/api/auth/google/v2/:path*",
+      "destination": "https://vrindavan-sarthi-gla3.onrender.com/api/auth/google/v2/:path*"
+    },
     { "source": "/api/:path*", "destination": "https://vrindavan-sarthi-gla3.onrender.com/api/:path*" },
     { "source": "/uploads/:path*", "destination": "https://vrindavan-sarthi-gla3.onrender.com/uploads/:path*" },
     { "source": "/robots.txt", "destination": "/robots.txt" },
