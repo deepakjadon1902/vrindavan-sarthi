@@ -209,6 +209,7 @@ const Tours = () => {
               subtitle="Curated temple darshan and spiritual yatra itineraries"
               badge="First 4 Packages"
               icon={<Compass size={13} />}
+              mobileGrid
               items={filtered.slice(0, 4)}
               renderItem={(tour) => (
                 <ListingCard
@@ -240,6 +241,7 @@ const Tours = () => {
                 subtitle="Special circumambulation and extended Braj yatras"
                 badge="Remaining Packages"
                 icon={<Compass size={13} />}
+                mobileGrid
                 items={filtered.slice(4)}
                 renderItem={(tour) => (
                   <ListingCard

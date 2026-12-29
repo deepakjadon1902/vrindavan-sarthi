@@ -704,7 +704,7 @@ const Hotels = () => {
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 md:gap-5">
+            <div className="customer-listing-grid grid grid-cols-2 max-[340px]:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-5">
               {filtered.map((hotel) => (
                 <ListingCard
                   key={hotel._id}

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { MapPin, MessageCircle, Phone, ShieldCheck, Heart, Clock, Award } from 'lucide-react';
 import { useSettingsStore } from '@/store/settingsStore';
-import { APP_LOGO_URL, COMPANY_ADDRESS_LINE, COMPANY_MAP_URL, COMPANY_PHONE, COMPANY_PHONE_DIGITS } from '@/lib/brand';
+import { APP_LOGO_URL, COMPANY_ADDRESS_LINE, COMPANY_MAP_URL, COMPANY_PHONE, COMPANY_PHONE_DIGITS, COMPANY_PHONE_TEL, COMPANY_SUPPORT_HOURS } from '@/lib/brand';
 
 const Footer = () => {
   const { settings } = useSettingsStore();
@@ -25,7 +25,7 @@ const Footer = () => {
     support: [
       { name: 'About Vrindavan Sarthi', path: '/about' },
       { name: 'Careers', path: '/careers' },
-      { name: 'Contact & 24/7 Helpline', path: '/contact' },
+      { name: 'Contact & Help Desk', path: '/contact' },
       { name: 'Pilgrim Help Desk', path: '/contact' },
       { name: 'Login / Register', path: '/login' },
     ],
@@ -43,17 +43,18 @@ const Footer = () => {
         {/* Top Quick-Contact Bar */}
         <div className="mb-12 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
           <a
-            href={`tel:${COMPANY_PHONE}`}
+            href={COMPANY_PHONE_TEL}
             className="group flex min-h-20 w-full min-w-0 items-center gap-3.5 rounded-[var(--radius-property-card)] border border-[var(--green-700)] bg-[var(--green-700)]/40 p-4 transition-all duration-200 hover:border-[var(--color-accent)] hover:bg-[var(--green-700)]"
           >
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-400 group-hover:scale-105 transition-transform">
               <Phone size={20} />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="font-ui text-xs font-semibold text-[var(--green-200)]">Direct Pilgrim Helpline</p>
+              <p className="font-ui text-xs font-semibold text-[var(--green-200)]">Customer Help Desk</p>
               <p className="font-ui text-sm font-bold text-white group-hover:text-[var(--gold-300)] transition-colors truncate">
                 {COMPANY_PHONE}
               </p>
+              <p className="font-ui text-[11px] text-[var(--green-200)]">{COMPANY_SUPPORT_HOURS}</p>
             </div>
           </a>
 

@@ -1,9 +1,11 @@
+import { COMPANY_PHONE } from './brand';
+
 export const SITE_ORIGIN = 'https://vrindavansarthi.in';
 export const SITE_NAME = 'Vrindavan Sarthi';
 export const DEFAULT_DESCRIPTION =
   'Book verified hotels, dharamshalas, and rooms near temples in Govardhan, Barsana, Gokul, Mathura, Vrindavan, and across Braj.';
 export const DEFAULT_OG_IMAGE = '/vrindasarthi%20logo.jpeg';
-export const BRAND_PHONE = '8679820256';
+export const BRAND_PHONE = COMPANY_PHONE;
 export const BRAND_EMAIL = 'vrindavansarthi108@gmail.com';
 
 export type BreadcrumbItem = {

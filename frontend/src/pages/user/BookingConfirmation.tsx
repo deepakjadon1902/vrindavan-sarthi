@@ -9,6 +9,7 @@ import { api, withAuth } from '@/lib/api';
 import { getAuthoritativeBookingState } from '@/lib/bookingStatus';
 import BookingCountdownTimer from '@/components/BookingCountdownTimer';
 import BookingTimeline from '@/components/BookingTimeline';
+import { COMPANY_PHONE, COMPANY_PHONE_TEL, COMPANY_SUPPORT_HOURS } from '@/lib/brand';
 
 const resolvePropertyDirectionsUrl = (input: {
   mapValue?: string;
@@ -402,7 +403,7 @@ const BookingConfirmation = () => {
                   <ShieldCheck size={14} className="text-brand-crimson" />
                   <span>Vrindavan Sarthi Devotional Guarantee</span>
                 </p>
-                Your reservation is backed by our dedicated Braj pilgrimage support. Need assistance? Call our 24/7 Helpline: <strong className="text-foreground">+91 86798 20256</strong>.
+                Your reservation is backed by our dedicated Braj pilgrimage support. Need assistance? Call the Help Desk during {COMPANY_SUPPORT_HOURS}: <a href={COMPANY_PHONE_TEL} className="font-semibold text-foreground underline-offset-2 hover:underline">{COMPANY_PHONE}</a>.
               </div>
             </div>
           </div>

@@ -35,7 +35,7 @@ import { useProductStore } from '@/store/productStore';
 import { api } from '@/lib/api';
 import { subscribeAppEvent } from '@/lib/broadcast';
 import { prefetchDetail } from '@/lib/detailCache';
-import { COMPANY_PHONE, COMPANY_PHONE_DIGITS } from '@/lib/brand';
+import { COMPANY_PHONE, COMPANY_PHONE_DIGITS, COMPANY_PHONE_TEL, COMPANY_SUPPORT_HOURS, COMPANY_TAGLINE } from '@/lib/brand';
 import { useSettingsStore } from '@/store/settingsStore';
 import { getPropertyTypeLabel, isDharamshalaType } from '@/lib/propertyTypes';
 import { groupItemsIntoLocationSections } from '@/lib/geoDiscovery';
@@ -449,7 +449,7 @@ const Home = () => {
           >
             <MapPin size={14} className="text-amber-400" />
             <span className="font-body text-xs font-semibold text-white tracking-wide">
-              Sacred Braj Pilgrimage Stays & Yatras
+              {COMPANY_TAGLINE}
             </span>
           </motion.div>
 
@@ -681,7 +681,7 @@ const Home = () => {
               <span className="hidden sm:inline text-white/40">•</span>
               <span className="inline-flex items-center gap-1.5">
                 <Phone size={14} className="text-amber-400" />
-                24/7 Braj Helpdesk
+                Help Desk: {COMPANY_SUPPORT_HOURS}
               </span>
             </div>
           </motion.div>
@@ -890,15 +890,12 @@ const Home = () => {
                 ))}
               </div>
 
-              {/* Mobile Swipeable Carousel (Compact swipeable cards) */}
-              <div
-                className="md:hidden flex gap-3 overflow-x-auto pb-2.5 pt-0.5 scrollbar-none snap-x snap-mandatory w-full max-w-full px-0.5"
-                style={{ WebkitOverflowScrolling: 'touch' }}
-              >
+              {/* Mobile two-column listing grid */}
+              <div className="customer-listing-grid grid grid-cols-2 max-[340px]:grid-cols-1 gap-3 md:hidden w-full">
                 {roomTypes.map((roomType) => (
                   <div
                     key={roomType._id}
-                    className="w-[62vw] max-w-[245px] min-w-[215px] shrink-0 snap-start"
+                    className="min-w-0 w-full"
                   >
                     <ListingCard
                       image={roomType?.images?.[0] || roomType?.hotel?.image}
@@ -978,7 +975,7 @@ const Home = () => {
           {cabsLoading && cabs.length === 0 ? (
             <SectionSkeletonGrid count={4} />
           ) : cabs.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+            <div className="customer-listing-grid grid grid-cols-2 max-[340px]:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
               {cabs.map((cab) => (
                 <ListingCard
                   key={cab._id}
@@ -1038,7 +1035,7 @@ const Home = () => {
           {toursLoading && tours.length === 0 ? (
             <SectionSkeletonGrid count={4} />
           ) : tours.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+            <div className="customer-listing-grid grid grid-cols-2 max-[340px]:grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
               {tours.map((tour) => (
                 <ListingCard
                   key={tour._id}
@@ -1089,7 +1086,7 @@ const Home = () => {
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 <a
-                  href={`tel:${COMPANY_PHONE}`}
+                  href={COMPANY_PHONE_TEL}
                   className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-6 py-3 font-body text-sm font-bold text-white shadow-sm hover:bg-slate-800 transition-colors"
                 >
                   <Phone size={16} />

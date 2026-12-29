@@ -18,6 +18,7 @@ import { useAuthStore } from '@/store/authStore';
 import { api } from '@/lib/api';
 import { extractBookingReference } from '@/lib/qrCameraManager';
 import CameraQRScanner from '@/components/common/CameraQRScanner';
+import { COMPANY_PHONE, COMPANY_PHONE_TEL, COMPANY_SUPPORT_HOURS } from '@/lib/brand';
 
 interface VerifiedVoucher {
   verified: boolean;
@@ -307,13 +308,13 @@ export default function VerifyBooking() {
               <div className="rounded-xl p-4 bg-[#f8fafc] border border-[#e2e8f0] flex items-center justify-between flex-wrap gap-3">
                 <div>
                   <div className="text-xs font-bold text-gray-700">Need Help or Directions?</div>
-                  <div className="text-xs text-gray-500">Vrindavan Sarthi 24/7 Pilgrimage Support Desk</div>
+                  <div className="text-xs text-gray-500">Customer Help Desk · {COMPANY_SUPPORT_HOURS}</div>
                 </div>
                 <a
-                  href="tel:+918679820256"
+                  href={COMPANY_PHONE_TEL}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#14532d] text-white text-xs font-bold rounded-lg hover:bg-[#0f3d21] transition-colors"
                 >
-                  <Phone className="w-3.5 h-3.5" /> Call +91 86798 20256
+                  <Phone className="w-3.5 h-3.5" /> Call {COMPANY_PHONE}
                 </a>
               </div>
 

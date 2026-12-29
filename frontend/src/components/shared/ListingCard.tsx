@@ -148,7 +148,7 @@ const ListingCard = ({
           onViewDetails?.();
         }
       }}
-      className="group flex w-full cursor-pointer select-none flex-col rounded-[var(--radius-property-card)] border border-[var(--color-border)] bg-white p-3 text-left shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] sm:p-4"
+      className="mobile-listing-card group flex h-full min-w-0 w-full cursor-pointer select-none flex-col rounded-[var(--radius-property-card)] border border-[var(--color-border)] bg-white p-3 text-left shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] sm:p-4"
     >
       {/* 1. Image Media Container */}
       <div className={`relative ${imageContainerClass} w-full overflow-hidden rounded-[var(--radius-small)] bg-[var(--color-surface-muted)]`}>

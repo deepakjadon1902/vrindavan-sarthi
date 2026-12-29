@@ -141,7 +141,7 @@ export function LocationDiscoverySection<T extends { _id: string }>({
           </div>
 
           {/* Mobile Layout: Compact horizontal swipeable cards (2 cards per screen on mobile, 3 on tablet) */}
-          <div className="grid grid-cols-1 gap-4 md:hidden w-full">
+          <div className="customer-listing-grid grid grid-cols-2 gap-3 md:hidden w-full">
             {items.map((item, idx) => (
               <div
                 key={item._id || idx}

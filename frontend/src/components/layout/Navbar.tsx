@@ -5,7 +5,7 @@ import { Menu, X, User, LogOut, ChevronDown, Hotel, MessageCircle, Phone, Shield
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '@/store/authStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { APP_LOGO_URL, COMPANY_NAME, COMPANY_PHONE, COMPANY_PHONE_DIGITS } from '@/lib/brand';
+import { APP_LOGO_URL, COMPANY_NAME, COMPANY_PHONE_DIGITS, COMPANY_TAGLINE, COMPANY_SUPPORT_HOURS } from '@/lib/brand';
 import { resolveBackendAssetUrl } from '@/lib/api';
 
 interface NavLinkItem {
@@ -107,7 +107,7 @@ const Navbar = () => {
                   {COMPANY_NAME}
                 </span>
                 <span className="hidden sm:inline font-ui text-[10px] font-semibold text-[var(--color-text-secondary)] tracking-wider uppercase">
-                  Braj Pilgrimage Stays & Yatras
+                  {COMPANY_TAGLINE}
                 </span>
               </div>
             </Link>
@@ -145,10 +145,10 @@ const Navbar = () => {
                 target="_blank"
                 rel="noreferrer"
                 className="hidden sm:inline-flex min-h-12 items-center gap-1.5 rounded-[var(--radius-small)] px-3 font-ui text-xs font-semibold text-[var(--color-primary)] hover:bg-[var(--color-primary-soft)] transition-colors"
-                title="24/7 WhatsApp Pilgrimage Support"
+                title={`Customer Help Desk (${COMPANY_SUPPORT_HOURS})`}
               >
                 <MessageCircle size={15} className="text-[var(--color-primary)] fill-[var(--color-primary-soft)]" />
-                <span className="hidden md:inline">24/7 Help</span>
+                <span className="hidden md:inline">Help Desk</span>
               </a>
 
               {/* My Bookings link */}
@@ -375,7 +375,7 @@ const Navbar = () => {
                     />
                     <div>
                       <p className="font-brand text-sm font-bold text-slate-900">{COMPANY_NAME}</p>
-                      <p className="font-body text-[10px] text-slate-400 uppercase tracking-wide">Braj Travel Platform</p>
+                      <p className="font-body text-[10px] leading-tight text-slate-400">{COMPANY_TAGLINE}</p>
                     </div>
                   </div>
                   <button
@@ -499,7 +499,7 @@ const Navbar = () => {
                   className="flex min-h-12 items-center justify-center gap-2 w-full rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 font-body text-sm font-bold text-emerald-800"
                 >
                   <MessageCircle size={18} className="text-emerald-600" />
-                  WhatsApp Support (24/7)
+                  WhatsApp Support ({COMPANY_SUPPORT_HOURS})
                 </a>
 
                 {isAuthenticated ? (

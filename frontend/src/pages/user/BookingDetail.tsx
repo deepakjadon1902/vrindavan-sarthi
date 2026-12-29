@@ -37,6 +37,7 @@ import { api, withAuth } from '@/lib/api';
 import { getAuthoritativeBookingState, formatBookingStatus } from '@/lib/bookingStatus';
 import BookingCountdownTimer from '@/components/BookingCountdownTimer';
 import BookingTimeline from '@/components/BookingTimeline';
+import { COMPANY_PHONE, COMPANY_PHONE_TEL, COMPANY_SUPPORT_HOURS } from '@/lib/brand';
 
 const resolvePropertyDirectionsUrl = (input: {
   mapValue?: string;
@@ -954,16 +955,16 @@ const BookingDetail = () => {
               <div className="rounded-3xl border border-brand-gold/30 bg-brand-cream/60 p-5 sm:p-6 text-xs font-body leading-relaxed text-muted-foreground">
                 <p className="font-bold text-foreground flex items-center gap-2 mb-1.5 text-sm font-heading">
                   <ShieldCheck size={16} className="text-brand-crimson" />
-                  <span>Vrindavan Sarthi 24/7 Pilgrimage Support</span>
+                  <span>Vrindavan Sarthi Customer Help Desk</span>
                 </p>
-                Need help with your Braj yatra or reservation? Our dedicated support team is available around the clock.
+                Need help with your Braj yatra or reservation? Our support team is available {COMPANY_SUPPORT_HOURS}.
                 <div className="mt-3 flex items-center gap-2">
                   <a
-                    href="tel:+918679820256"
+                    href={COMPANY_PHONE_TEL}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-card border border-border px-3.5 py-1.5 font-body text-xs font-bold text-foreground hover:border-brand-crimson transition-colors"
                   >
                     <Phone size={12} className="text-brand-crimson" />
-                    <span>+91 86798 20256</span>
+                    <span>{COMPANY_PHONE}</span>
                   </a>
                   <span className="text-[11px] text-muted-foreground">Toll-free pilgrim desk</span>
                 </div>

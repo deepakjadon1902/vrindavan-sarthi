@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   ShoppingBag,
 } from 'lucide-react';
-import { COMPANY_EMAIL, COMPANY_PHONE, COMPANY_PHONE_DIGITS } from '@/lib/brand';
+import { COMPANY_EMAIL, COMPANY_PHONE, COMPANY_PHONE_DIGITS, COMPANY_PHONE_TEL } from '@/lib/brand';
 
 const highlights = [
   {
@@ -246,7 +246,7 @@ const CancellationPolicy = () => {
             Keep your booking ID, payment proof, traveller name, and cancellation reason ready. Our team will verify the request and guide you with the next step.
           </p>
           <div className="mt-4 flex flex-wrap gap-3 font-body text-sm">
-            <a href={`tel:${COMPANY_PHONE}`} className="rounded-md bg-white px-4 py-2.5 font-bold text-brand-black transition hover:bg-brand-gold">
+            <a href={COMPANY_PHONE_TEL} className="rounded-md bg-white px-4 py-2.5 font-bold text-brand-black transition hover:bg-brand-gold">
               Call {COMPANY_PHONE}
             </a>
             <a href={`mailto:${COMPANY_EMAIL}`} className="rounded-md border border-white/20 px-4 py-2.5 font-semibold text-white/85 transition hover:border-brand-gold hover:text-brand-gold">

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Clock, ExternalLink, Globe2, Mail, MapPin, Phone, ShieldCheck, UserRound, Users } from 'lucide-react';
 import templeImg from '@/assets/images/temple-about.jpg';
 import heroImg from '@/assets/images/hero-vrindavan.jpg';
+import { COMPANY_SUPPORT_HOURS } from '@/lib/brand';
 
 const pillars = [
   { icon: ShieldCheck, title: 'Verified Stay Network', desc: 'Hotels, dharamshalas, rooms, cabs, and tours are reviewed before guests rely on them.' },
@@ -13,7 +14,7 @@ const pillars = [
 const stats = [
   ['500+', 'Pilgrims assisted'],
   ['50+', 'Braj temple routes'],
-  ['24x7', 'Support intent'],
+  [COMPANY_SUPPORT_HOURS.replace(' IST', ''), 'Help Desk hours (IST)'],
   ['1 place', 'Stays, cabs, tours'],
 ];
 

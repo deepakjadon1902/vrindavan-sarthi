@@ -109,7 +109,7 @@ const Cabs = () => {
                 className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 px-3.5 py-1.5 font-body text-xs font-bold text-emerald-900 hover:bg-emerald-100 transition-colors shadow-2xs"
               >
                 <MessageCircle size={14} className="text-emerald-700" />
-                <span>24/7 WhatsApp Booking</span>
+                <span>WhatsApp Booking</span>
               </a>
               <a
                 href={`tel:${phoneDigits}`}
@@ -157,6 +157,7 @@ const Cabs = () => {
               subtitle="Verified private AC cabs for temple darshan and local transfers"
               badge="First 4 Vehicles"
               icon={<Car size={13} />}
+              mobileGrid
               items={filtered.slice(0, 4)}
               renderItem={(cab) => (
                 <ListingCard
@@ -189,6 +190,7 @@ const Cabs = () => {
                 subtitle="Comfortable tempo travellers, SUVs, and outstation vehicles"
                 badge="Remaining Fleet"
                 icon={<Car size={13} />}
+                mobileGrid
                 items={filtered.slice(4)}
                 renderItem={(cab) => (
                   <ListingCard

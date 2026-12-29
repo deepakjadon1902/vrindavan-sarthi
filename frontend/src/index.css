@@ -1507,6 +1507,16 @@
 }
 
 @layer utilities {
+  .mobile-listing-card {
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 340px) {
+    .customer-listing-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
   .animate-fade-up {
     animation: fadeUp 0.6s ease-out both;
   }

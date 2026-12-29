@@ -3,7 +3,7 @@ import { MapPin, Phone, Mail, MessageCircle, Send } from 'lucide-react';
 import SectionTitle from '@/components/shared/SectionTitle';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
-import { COMPANY_ADDRESS_LINE, COMPANY_EMAIL, COMPANY_NAME, COMPANY_PHONE, COMPANY_PHONE_DIGITS } from '@/lib/brand';
+import { COMPANY_ADDRESS_LINE, COMPANY_EMAIL, COMPANY_NAME, COMPANY_PHONE, COMPANY_PHONE_DIGITS, COMPANY_PHONE_TEL, COMPANY_SUPPORT_HOURS } from '@/lib/brand';
 
 const Contact = () => {
   const [formData, setFormData] = useState({ name: '', email: '', phone: '', subject: '', message: '' });
@@ -57,7 +57,10 @@ const Contact = () => {
                   </div>
                   <div>
                     <p className="font-body font-semibold text-foreground">Phone</p>
-                    <p className="font-body text-sm text-muted-foreground">{COMPANY_PHONE}</p>
+                    <a href={COMPANY_PHONE_TEL} className="font-body text-sm text-muted-foreground underline-offset-2 hover:underline">
+                      {COMPANY_PHONE}
+                    </a>
+                    <p className="font-body text-xs text-muted-foreground">Customer Help Desk: {COMPANY_SUPPORT_HOURS}</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-4">

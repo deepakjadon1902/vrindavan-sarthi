@@ -10,6 +10,7 @@ export interface CarouselRowProps<T> {
   items: T[];
   renderItem: (item: T, index: number) => React.ReactNode;
   className?: string;
+  mobileGrid?: boolean;
 }
 
 export function CarouselRow<T extends { _id: string }>({
@@ -21,6 +22,7 @@ export function CarouselRow<T extends { _id: string }>({
   items,
   renderItem,
   className = '',
+  mobileGrid = false,
 }: CarouselRowProps<T>) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -111,7 +113,7 @@ export function CarouselRow<T extends { _id: string }>({
         </div>
 
         {/* Status / Swipe Indicator & Navigation */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className={`${mobileGrid ? 'hidden md:flex' : 'flex'} items-center gap-2 shrink-0`}>
           <span className="font-body text-[11px] font-semibold text-slate-500">
             {items.length} {items.length === 1 ? 'option' : 'options'}
           </span>
@@ -155,7 +157,7 @@ export function CarouselRow<T extends { _id: string }>({
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUpOrLeave}
           onMouseLeave={handleMouseUpOrLeave}
-          className={`flex flex-nowrap gap-2.5 sm:gap-4 md:gap-5 overflow-x-auto pb-2.5 pt-1 scrollbar-none snap-x snap-mandatory w-full max-w-full px-0.5 touch-pan-x overscroll-x-contain ${
+          className={`${mobileGrid ? 'grid grid-cols-2 gap-3 overflow-visible md:flex md:flex-nowrap md:gap-5 md:overflow-x-auto' : 'flex flex-nowrap gap-2.5 sm:gap-4 md:gap-5 overflow-x-auto'} pb-2.5 pt-1 scrollbar-none snap-x snap-mandatory w-full max-w-full px-0.5 touch-pan-x overscroll-x-contain ${
             isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'
           }`}
           style={{
@@ -167,7 +169,7 @@ export function CarouselRow<T extends { _id: string }>({
           {items.map((item, index) => (
             <div
               key={item._id || index}
-              className="w-full min-w-full max-w-full shrink-0 snap-start sm:w-[calc(50%-8px)] sm:min-w-[calc(50%-8px)] sm:max-w-[calc(50%-8px)] md:w-[calc(33.333%-14px)] md:min-w-[calc(33.333%-14px)] md:max-w-[calc(33.333%-14px)] lg:w-[calc(25%-15px)] lg:min-w-[calc(25%-15px)] lg:max-w-[calc(25%-15px)]"
+              className={`${mobileGrid ? 'min-w-0 w-full md:w-[calc(33.333%-14px)] md:min-w-[calc(33.333%-14px)] md:max-w-[calc(33.333%-14px)] lg:w-[calc(25%-15px)] lg:min-w-[calc(25%-15px)] lg:max-w-[calc(25%-15px)]' : 'w-full min-w-full max-w-full sm:w-[calc(50%-8px)] sm:min-w-[calc(50%-8px)] sm:max-w-[calc(50%-8px)] md:w-[calc(33.333%-14px)] md:min-w-[calc(33.333%-14px)] md:max-w-[calc(33.333%-14px)] lg:w-[calc(25%-15px)] lg:min-w-[calc(25%-15px)] lg:max-w-[calc(25%-15px)]'} shrink-0 snap-start`}
             >
               {renderItem(item, index)}
             </div>
