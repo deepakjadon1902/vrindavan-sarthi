@@ -19,7 +19,7 @@ No production database was changed, no live payment was attempted, no deployment
 | ESLint | 0 errors, 16 existing React hook warnings | Passed with warnings |
 | Backend focused suite | Notification/readiness/Stage 1 coverage | 23/23 passed |
 | Stage 1 targeted suite | Booking/payment/partner integrity | 41/41 passed |
-| Google OAuth V2 | Isolated loopback suite | 20/20 passed |
+| Google OAuth V2 | Isolated loopback suite, including multi-domain origin binding | 25/25 passed |
 | Strict route audit | Established route inventory | 84/84 passed |
 | Website build | Production Vite build | Passed |
 | Android-mode build | `npm run build:android` | Passed |
@@ -61,7 +61,7 @@ The local key is classified as a live-prefix key. No provider request was made. 
 
 ### Google OAuth
 
-The local OAuth V2 suite passed 20/20. External Google Cloud branding, redirect/origin verification, approved-account login and Android App Link verification remain owner tasks. Android OAuth remains fail-closed until the confirmed HTTPS domain and Play App Signing fingerprint are available. Google requires the registered redirect URI to match the request exactly; see the [official web-server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server).
+The local OAuth V2 suite passed 25/25. External Google Cloud branding, redirect/origin verification, approved-account login and Android App Link verification remain owner tasks. Android OAuth remains fail-closed until the confirmed HTTPS domain and Play App Signing fingerprint are available. Google requires the registered redirect URI to match the request exactly; see the [official web-server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server).
 
 ### FCM and Web Push
 
@@ -104,6 +104,56 @@ npm run cap:sync:verified
 ```
 
 It verifies current Android assets, the `com.vrindavansarthi.app` application ID, `dist-android` web directory and all required native plugin modules. The original standard CLI `uv_os_get_passwd ENOMEM` limitation remains documented and was not falsely marked fixed.
+
+### VRS-QA-004 OAuth branding correction
+
+The OAuth V2 implementation was traced and corrected without changing the
+client secret, database, payment logic, package name or administrator gateway.
+
+Modified files:
+
+- `frontend/vercel.json` — canonical `.com` apex redirect to `www`, scoped
+  first-priority `/api/auth/google/v2/:path*` Render proxy, and no-store OAuth
+  response headers.
+- `backend/GOOGLE_OAUTH_V2.md` — production hostname, exact environment values
+  and rollback behavior.
+- `backend/.env.example` — documented production callback values; no secret.
+- `backend/tests/google-oauth-v2.test.js` — exact production callback and
+  outgoing authorization redirect assertions.
+
+The OAuth suite now passes **25/25**. The new tests prove that the outgoing
+Google authorization request uses:
+
+```text
+https://www.vrindavansarthi.com/api/auth/google/v2/callback
+```
+
+The exact production Render environment changes still require owner access:
+
+```text
+GOOGLE_OAUTH_V2_CALLBACK_URI=https://www.vrindavansarthi.com/api/auth/google/v2/callback
+GOOGLE_OAUTH_V2_WEB_CALLBACK_URL=https://www.vrindavansarthi.com/auth/google/callback
+FRONTEND_BASE_URL=https://www.vrindavansarthi.com
+```
+
+The existing Render callback must remain registered in Google Cloud for
+rollback, but it must not remain the active callback value. Vercel must be
+deployed with the updated `frontend/vercel.json`, and Render must be restarted
+after the three environment values are changed. A genuine Google account
+chooser/login, logout and account-switching result is still pending because
+this workspace cannot change the Render environment or Google Cloud client.
+The chooser label is controlled by Google and is not guaranteed by source code.
+
+The isolated multi-domain tests also prove that `.in` and `.com` transactions
+return to their own `/auth/google/callback` origin, an unallowlisted origin is
+rejected, and a handoff started on one domain cannot be exchanged from the
+other domain. Android continues to use its existing App Link handoff and does
+not accept `site_origin`.
+
+No Android rebuild is required for this correction: the change is in Vercel
+routing, backend production environment and OAuth tests; Android native code and
+bundled assets are unchanged. Rebuild Android only if the owner changes the
+bundled API/OAuth configuration or requests a new release artifact.
 
 ## Final go/no-go
 

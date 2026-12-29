@@ -52,6 +52,7 @@ describe('Google OAuth V2 website handoff', () => {
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(url.searchParams.get('redirect_path')).toBe('/bookings?tab=upcoming');
+    expect(url.searchParams.get('site_origin')).toBe('https://web.example');
     expect(url.toString()).not.toContain('code_verifier');
     expect(takePendingGoogleOAuth(window.sessionStorage, 1234)?.verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });

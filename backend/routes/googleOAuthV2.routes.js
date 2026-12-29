@@ -27,6 +27,11 @@ const {
 
 const GOOGLE_CALLBACK_PATH = '/api/auth/google/v2/callback';
 const WEB_CALLBACK_PATH = '/auth/google/callback';
+const PUBLIC_WEB_ORIGINS = Object.freeze([
+  'https://www.vrindavansarthi.in',
+  'https://www.vrindavansarthi.com',
+]);
+const COMMON_PUBLIC_WEB_ORIGIN = 'https://www.vrindavansarthi.com';
 const STATE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const HANDOFF_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const CLIENT_CALLBACK_URL_PARAMS = [
@@ -57,6 +62,43 @@ const parseFixedHttpsUrl = (value, expectedPath, options = {}) => {
   }
   return url.toString();
 };
+
+const parseOriginUrl = (value, { allowLocalHttp = false } = {}) => {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const url = new URL(value);
+    const hostname = url.hostname.toLowerCase();
+    const isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1';
+    if (
+      (url.protocol !== 'https:' && !(allowLocalHttp && url.protocol === 'http:' && isLocalHost)) ||
+      !url.hostname ||
+      url.username ||
+      url.password ||
+      url.port && !(allowLocalHttp && isLocalHost) ||
+      (url.pathname !== '/' && url.pathname !== '') ||
+      url.search ||
+      url.hash
+    ) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+};
+
+const hasAllowedWebOrigin = (config, origin) => {
+  if (!origin) return false;
+  const allowlist = config?.webOriginAllowlist;
+  return allowlist instanceof Set ? allowlist.has(origin) : Array.isArray(allowlist) && allowlist.includes(origin);
+};
+
+const resolveWebsiteOrigin = (value, config) => {
+  const candidate = typeof value === 'string' && value.trim()
+    ? parseOriginUrl(value, { allowLocalHttp: config?.allowLocalHttp === true })
+    : config?.frontendOrigin;
+  return hasAllowedWebOrigin(config, candidate) ? candidate : null;
+};
+
+const websiteCallbackUrl = (origin) => new URL(WEB_CALLBACK_PATH, `${origin}/`).toString();
 
 const parseAndroidCallbackUrl = (value) => {
   if (typeof value !== 'string' || !value || value !== value.trim() || /[\s\\\u0000-\u001f\u007f]/.test(value) || value.includes('?') || value.includes('#')) return null;
@@ -102,11 +144,40 @@ const readGoogleOAuthV2Config = (env = process.env) => {
   const allowLocalHttp = (nodeEnv === 'development' || nodeEnv === 'test') &&
     String(env.OAUTH_V2_ALLOW_LOCAL_HTTP || '').trim().toLowerCase() === 'true';
 
+  const googleCallbackUri = parseFixedHttpsUrl(env.GOOGLE_OAUTH_V2_CALLBACK_URI, GOOGLE_CALLBACK_PATH, { allowLocalHttp });
+  const webCallbackUrl = parseFixedHttpsUrl(env.GOOGLE_OAUTH_V2_WEB_CALLBACK_URL, WEB_CALLBACK_PATH, { allowLocalHttp });
+  const callbackOrigin = new URL(webCallbackUrl).origin;
+  const frontendOrigin = String(env.FRONTEND_BASE_URL || '').trim()
+    ? parseOriginUrl(env.FRONTEND_BASE_URL, { allowLocalHttp })
+    : callbackOrigin;
+  if (!frontendOrigin) throw new Error('OAuth V2 configuration unavailable');
+
+  if (nodeEnv === 'production' && (
+    new URL(googleCallbackUri).origin !== COMMON_PUBLIC_WEB_ORIGIN ||
+    callbackOrigin !== COMMON_PUBLIC_WEB_ORIGIN ||
+    frontendOrigin !== COMMON_PUBLIC_WEB_ORIGIN
+  )) {
+    throw new Error('Production OAuth V2 must use www.vrindavansarthi.com as its common callback and fallback origin');
+  }
+
+  const webOriginAllowlist = new Set(PUBLIC_WEB_ORIGINS);
+  if (nodeEnv !== 'production') {
+    webOriginAllowlist.add(callbackOrigin);
+    webOriginAllowlist.add(frontendOrigin);
+    webOriginAllowlist.add('http://localhost:8080');
+    webOriginAllowlist.add('http://localhost:8081');
+    webOriginAllowlist.add('http://127.0.0.1:8080');
+    webOriginAllowlist.add('http://127.0.0.1:8081');
+  }
+
   return {
     clientId,
     clientSecret,
-    googleCallbackUri: parseFixedHttpsUrl(env.GOOGLE_OAUTH_V2_CALLBACK_URI, GOOGLE_CALLBACK_PATH, { allowLocalHttp }),
-    webCallbackUrl: parseFixedHttpsUrl(env.GOOGLE_OAUTH_V2_WEB_CALLBACK_URL, WEB_CALLBACK_PATH, { allowLocalHttp }),
+    googleCallbackUri,
+    webCallbackUrl,
+    frontendOrigin,
+    webOriginAllowlist,
+    allowLocalHttp,
     // Android App Links are opt-in. An absent or malformed value disables only
     // Android V2; website OAuth remains available without Android domain setup.
     androidCallbackUrl: parseAndroidCallbackUrl(env.GOOGLE_OAUTH_ANDROID_CALLBACK_URL),
@@ -330,10 +401,12 @@ const createGoogleOAuthV2Router = (options = {}) => {
 
     const challenge = req.query.code_challenge;
     const method = req.query.code_challenge_method;
+    const requestedWebOrigin = typeof req.query.site_origin === 'string' ? req.query.site_origin : undefined;
     const redirectPath = normalizeInternalRedirectPath(
       typeof req.query.redirect_path === 'string' ? req.query.redirect_path : '/'
     );
     const callbackUrl = expectedCallbackUrl(client, config);
+    const webOrigin = client === 'web' ? resolveWebsiteOrigin(requestedWebOrigin, config) : null;
     if (client === 'android' && !callbackUrl) {
       return safeErrorResponse(res, 503, 'android_oauth_unavailable');
     }
@@ -342,8 +415,10 @@ const createGoogleOAuthV2Router = (options = {}) => {
       method !== 'S256' ||
       !isPkceChallenge(challenge) ||
       !redirectPath ||
+      (client === 'web' && !webOrigin) ||
       (client === 'android' && !isClientTransactionId(clientTransactionId)) ||
       (client === 'web' && clientTransactionId !== undefined) ||
+      (client === 'android' && requestedWebOrigin !== undefined) ||
       CLIENT_CALLBACK_URL_PARAMS.some((key) => Object.hasOwn(req.query, key))
     ) {
       return safeErrorResponse(res, 400, 'invalid_oauth_request');
@@ -363,6 +438,7 @@ const createGoogleOAuthV2Router = (options = {}) => {
         redirectPath,
         googleCallbackUri: config.googleCallbackUri,
         clientCallbackUrl: callbackUrl,
+        ...(client === 'web' ? { webOrigin } : {}),
         ...(client === 'android' ? { clientTransactionId } : {}),
         codeChallenge: challenge,
         transactionExpiresAt,
@@ -409,10 +485,18 @@ const createGoogleOAuthV2Router = (options = {}) => {
     }
 
     if (!prior) return safeErrorResponse(res, 400, 'invalid_oauth_transaction');
-    const callbackUrl = expectedCallbackUrl(prior.client, config);
+    const providerCallbackUrl = expectedCallbackUrl(prior.client, config);
+    const returnOrigin = prior.client === 'web'
+      ? resolveWebsiteOrigin(prior.webOrigin, config)
+      : null;
+    const returnCallbackUrl = prior.client === 'web'
+      ? (returnOrigin ? websiteCallbackUrl(returnOrigin) : null)
+      : providerCallbackUrl;
     const validPrior = prior.purpose === 'login' &&
       prior.googleCallbackUri === config.googleCallbackUri &&
-      callbackUrl && prior.clientCallbackUrl === callbackUrl &&
+      providerCallbackUrl &&
+      returnCallbackUrl &&
+      prior.clientCallbackUrl === providerCallbackUrl &&
       (prior.client === 'web'
         ? prior.clientTransactionId === undefined
         : prior.client === 'android' && isClientTransactionId(prior.clientTransactionId));
@@ -424,7 +508,7 @@ const createGoogleOAuthV2Router = (options = {}) => {
       }
       if (prior.status === 'pending' && new Date(prior.transactionExpiresAt).getTime() <= now) {
         await transactionStore.expirePending(String(prior._id), prior.client, new Date(now));
-        return safeClientErrorRedirect(res, prior.client, callbackUrl, prior.clientTransactionId, 'oauth_expired');
+        return safeClientErrorRedirect(res, prior.client, returnCallbackUrl, prior.clientTransactionId, 'oauth_expired');
       }
       transaction = await transactionStore.claimState(
         stateHash,
@@ -444,7 +528,8 @@ const createGoogleOAuthV2Router = (options = {}) => {
       transaction.client !== prior.client ||
       transaction.purpose !== 'login' ||
       transaction.googleCallbackUri !== config.googleCallbackUri ||
-      transaction.clientCallbackUrl !== callbackUrl ||
+      transaction.clientCallbackUrl !== providerCallbackUrl ||
+      (transaction.client === 'web' && transaction.webOrigin !== prior.webOrigin) ||
       transaction.clientTransactionId !== prior.clientTransactionId
     ) {
       await markClaimFailed(transaction, claimId, 'provider_error');
@@ -453,13 +538,13 @@ const createGoogleOAuthV2Router = (options = {}) => {
 
     if (req.query.error) {
       await markClaimFailed(transaction, claimId, 'cancelled');
-      return safeClientErrorRedirect(res, transaction.client, transaction.clientCallbackUrl, transaction.clientTransactionId, 'oauth_cancelled');
+      return safeClientErrorRedirect(res, transaction.client, returnCallbackUrl, transaction.clientTransactionId, 'oauth_cancelled');
     }
 
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     if (!code || code.length > 4096) {
       await markClaimFailed(transaction, claimId, 'provider_error');
-      return safeClientErrorRedirect(res, transaction.client, transaction.clientCallbackUrl, transaction.clientTransactionId, 'oauth_failed');
+      return safeClientErrorRedirect(res, transaction.client, returnCallbackUrl, transaction.clientTransactionId, 'oauth_failed');
     }
 
     try {
@@ -483,7 +568,7 @@ const createGoogleOAuthV2Router = (options = {}) => {
       });
       if (!identity) {
         await markClaimFailed(transaction, claimId, 'provider_error');
-        return safeClientErrorRedirect(res, transaction.client, transaction.clientCallbackUrl, transaction.clientTransactionId, 'oauth_failed');
+        return safeClientErrorRedirect(res, transaction.client, returnCallbackUrl, transaction.clientTransactionId, 'oauth_failed');
       }
 
       const partnerLogin = transaction.client === 'android' && transaction.redirectPath === '/partner';
@@ -493,7 +578,7 @@ const createGoogleOAuthV2Router = (options = {}) => {
         const safeCode = resolved.error === 'account_link_required'
           ? 'account_link_required'
           : partnerLogin ? 'partner_account_required' : 'oauth_failed';
-        return safeClientErrorRedirect(res, transaction.client, transaction.clientCallbackUrl, transaction.clientTransactionId, safeCode);
+        return safeClientErrorRedirect(res, transaction.client, returnCallbackUrl, transaction.clientTransactionId, safeCode);
       }
 
       const handoffCode = randomBase64Url();
@@ -511,13 +596,13 @@ const createGoogleOAuthV2Router = (options = {}) => {
       });
       if (!issued) {
         await markClaimFailed(transaction, claimId, 'processing_timeout');
-        return safeClientErrorRedirect(res, transaction.client, transaction.clientCallbackUrl, transaction.clientTransactionId, 'oauth_expired');
+        return safeClientErrorRedirect(res, transaction.client, returnCallbackUrl, transaction.clientTransactionId, 'oauth_expired');
       }
 
       setNoStoreHeaders(res);
       return res.redirect(302, clientHandoffCallbackUrl(
         transaction.client,
-        transaction.clientCallbackUrl,
+        returnCallbackUrl,
         transaction.clientTransactionId,
         handoffCode
       ));
@@ -532,13 +617,23 @@ const createGoogleOAuthV2Router = (options = {}) => {
     const config = getConfig();
     if (!config) return safeErrorResponse(res, 503, 'oauth_unavailable');
 
-    const { client, code, code_verifier: verifier, client_transaction_id: clientTransactionId } = req.body || {};
+    const {
+      client,
+      code,
+      code_verifier: verifier,
+      client_transaction_id: clientTransactionId,
+      site_origin: siteOrigin,
+    } = req.body || {};
+    const requestedWebOrigin = typeof siteOrigin === 'string' ? siteOrigin : undefined;
+    const webOrigin = client === 'web' ? resolveWebsiteOrigin(requestedWebOrigin, config) : null;
     if (
       (client !== 'web' && client !== 'android') ||
       !HANDOFF_PATTERN.test(String(code || '')) ||
       !isPkceVerifier(verifier) ||
+      (client === 'web' && !webOrigin) ||
       (client === 'android' && !isClientTransactionId(clientTransactionId)) ||
       (client === 'web' && clientTransactionId !== undefined)
+      || (client === 'android' && siteOrigin !== undefined)
     ) {
       return safeErrorResponse(res, 400, 'invalid_oauth_handoff');
     }
@@ -552,7 +647,12 @@ const createGoogleOAuthV2Router = (options = {}) => {
     } catch {
       return safeErrorResponse(res, 503, 'oauth_unavailable');
     }
-    if (!candidate?.userId) return safeErrorResponse(res, 400, 'invalid_oauth_handoff');
+    const candidateWebOrigin = candidate?.client === 'web'
+      ? resolveWebsiteOrigin(candidate.webOrigin, config)
+      : null;
+    if (!candidate?.userId || (client === 'web' && candidateWebOrigin !== webOrigin)) {
+      return safeErrorResponse(res, 400, 'invalid_oauth_handoff');
+    }
 
     let user;
     let token;
