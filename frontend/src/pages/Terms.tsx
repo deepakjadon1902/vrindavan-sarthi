@@ -5,10 +5,10 @@ const Terms = () => {
   const sections = settings.termsOfService.split(/\n\n+/).filter(Boolean);
 
   return (
-    <div className="py-8 min-h-screen bg-background">
+    <div className="phase4-document py-8 min-h-screen bg-background">
       <div className="container mx-auto px-4 max-w-4xl">
         <h1 className="font-heading text-4xl font-bold text-foreground mb-5">Terms of Service</h1>
-        <div className="bg-card rounded-xl border border-border p-8 space-y-6 font-body text-sm text-muted-foreground leading-relaxed">
+        <div className="phase4-prose bg-card rounded-xl border border-border p-5 sm:p-8 space-y-6 font-body text-base text-muted-foreground leading-relaxed">
           <section className="rounded-lg border border-brand-gold/25 bg-brand-gold/10 p-4">
             <h2 className="font-heading text-xl font-semibold text-foreground mb-3">Platform Fees and Dharamshala Charges</h2>
             <p>

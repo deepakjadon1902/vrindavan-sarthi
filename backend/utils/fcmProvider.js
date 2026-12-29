@@ -92,6 +92,13 @@ const sendFcmAlarm = async (fcmToken, payload = {}) => {
           type: payload.type || 'BOOKING_ALARM',
           priority: payload.priority || 'critical',
         }),
+        notification: {
+          title: payload.title || 'Vrindavan Sarthi booking alert',
+          body: payload.body || 'A booking notification is waiting.',
+          channel_id: 'booking_alerts',
+          sound: 'default',
+          tag: payload.notificationId || 'vrs-booking-alert',
+        },
         android: {
           priority: 'HIGH',
           ttl: `${Math.max(30, Number(payload.ttl || 180))}s`,

@@ -220,7 +220,7 @@ const MyBookings = () => {
   };
 
   return (
-      <div className="min-h-screen px-4 pb-16 pt-28 xl:pt-32">
+      <div className="phase4-account px-4 pb-16 pt-28 xl:pt-32">
         <div className="container relative mx-auto max-w-6xl">
           <div className="mb-6 flex flex-col gap-4 border-b border-border/70 pb-6 md:flex-row md:items-end md:justify-between">
             <div>
@@ -251,12 +251,15 @@ const MyBookings = () => {
           </div>
 
           <div className="mb-6 rounded-lg border border-border bg-white p-1 shadow-[0_12px_30px_hsl(224_34%_12%_/_0.05)]">
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filter bookings">
               {filters.map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setFilter(tab)}
-                  className={`inline-flex min-h-10 items-center gap-2 rounded-md px-3.5 py-2 font-body text-sm font-bold whitespace-nowrap transition-colors ${
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === tab}
+                  className={`inline-flex min-h-12 items-center gap-2 rounded-md px-3.5 py-2 font-body text-sm font-bold whitespace-nowrap transition-colors ${
                     filter === tab
                       ? 'bg-brand-black text-white shadow-[0_8px_18px_hsl(224_38%_10%_/_0.16)]'
                       : 'text-muted-foreground hover:bg-secondary hover:text-foreground'

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Heart, MapPin, Star } from 'lucide-react';
 import { resolveBackendAssetUrl } from '@/lib/api';
 import { filterSafeGallery } from '@/lib/imageSanitizer';
+import OptimizedImage from '@/components/shared/OptimizedImage';
 
 export interface ListingCardProps {
   image: string;
@@ -147,21 +148,16 @@ const ListingCard = ({
           onViewDetails?.();
         }
       }}
-      className="group flex flex-col w-full text-left cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 rounded-2xl"
+      className="group flex w-full cursor-pointer select-none flex-col rounded-[var(--radius-property-card)] border border-[var(--color-border)] bg-white p-3 text-left shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] sm:p-4"
     >
       {/* 1. Image Media Container */}
-      <div className={`relative ${imageContainerClass} w-full overflow-hidden rounded-2xl bg-neutral-100`}>
-        <img
+      <div className={`relative ${imageContainerClass} w-full overflow-hidden rounded-[var(--radius-small)] bg-[var(--color-surface-muted)]`}>
+        <OptimizedImage
           src={safeGallery[active] || '/placeholder.svg'}
           alt={`${name} photo ${active + 1}`}
           loading="lazy"
           decoding="async"
-          onError={(e) => {
-            const target = e.currentTarget;
-            if (!target.src.endsWith('/placeholder.svg')) {
-              target.src = '/placeholder.svg';
-            }
-          }}
+          fallbackSrc="/placeholder.svg"
           className={imageClass}
         />
 
@@ -169,7 +165,7 @@ const ListingCard = ({
         {typeLabel && (
           <div className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 z-10 max-w-[70%]">
             <span
-              className={`inline-flex items-center max-w-full truncate rounded-full px-2 py-0.5 font-body text-[10px] font-bold shadow-xs backdrop-blur-md ${
+                className={`inline-flex max-w-full items-center truncate rounded-[var(--radius-small)] px-2 py-1 font-body text-[10px] font-bold shadow-xs backdrop-blur-md ${
                 badgeColor
                   ? badgeToneClass[badgeColor]
                   : 'bg-white/95 text-slate-800 border border-neutral-200/60'
@@ -200,7 +196,7 @@ const ListingCard = ({
               e.stopPropagation();
               onToggleFavorite();
             }}
-            className="absolute top-2 right-2 z-10 p-1.5 rounded-full hover:scale-110 active:scale-90 transition-transform focus-visible:outline-none"
+            className="absolute right-1 top-1 z-10 flex h-12 w-12 items-center justify-center rounded-full transition-transform hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             <Heart
               size={18}
@@ -220,7 +216,7 @@ const ListingCard = ({
               type="button"
               onClick={handlePrev}
               aria-label="Previous image"
-              className="absolute left-2 top-1/2 -translate-y-1/2 z-10 h-7 w-7 rounded-full bg-white/90 text-slate-800 shadow-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:scale-105 hover:bg-white transition-all"
+              className="absolute left-1 top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-md opacity-0 transition-all group-hover:opacity-100 hover:scale-105 hover:bg-white focus-visible:opacity-100"
             >
               <ChevronLeft size={16} />
             </button>
@@ -228,7 +224,7 @@ const ListingCard = ({
               type="button"
               onClick={handleNext}
               aria-label="Next image"
-              className="absolute right-2 top-1/2 -translate-y-1/2 z-10 h-7 w-7 rounded-full bg-white/90 text-slate-800 shadow-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:scale-105 hover:bg-white transition-all"
+              className="absolute right-1 top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-md opacity-0 transition-all group-hover:opacity-100 hover:scale-105 hover:bg-white focus-visible:opacity-100"
             >
               <ChevronRight size={16} />
             </button>
@@ -251,29 +247,29 @@ const ListingCard = ({
       </div>
 
       {/* 2. Text Details Information Hierarchy */}
-      <div className={`space-y-0.5 ${compact ? 'mt-1.5' : 'mt-2'}`}>
+      <div className={`space-y-1 ${compact ? 'mt-2' : 'mt-3'}`}>
         {kind === 'cab' ? (
           /* Cabs: Vehicle name, service area, capacity/type, and actual fare only when available */
           <>
             <h3
               title={name}
-              className="font-body text-[13px] sm:text-[14px] font-bold text-slate-900 group-hover:text-amber-800 transition-colors line-clamp-1 leading-snug"
+              className="font-body text-[17px] font-semibold leading-snug text-[var(--color-text-primary)] transition-colors line-clamp-2 group-hover:text-[var(--color-primary)]"
             >
               {name}
             </h3>
             {location && (
-              <p className="font-body text-[11px] font-medium text-neutral-500 flex items-center gap-1 line-clamp-1">
+              <p className="flex items-center gap-1 font-body text-[14px] font-medium text-[var(--color-text-secondary)] line-clamp-2">
                 <MapPin size={11} className="text-amber-800/80 shrink-0" />
                 <span className="truncate">{location}</span>
               </p>
             )}
             {amenities && amenities.length > 0 && (
-              <p className="font-body text-[11px] text-neutral-400 line-clamp-1">
+              <p className="font-body text-[14px] text-[var(--color-text-secondary)] line-clamp-1">
                 {amenities.filter(Boolean).join(' · ')}
               </p>
             )}
             {hasPrice && (
-              <p className="pt-0.5 font-body text-[13px] sm:text-[14px] font-bold text-slate-900 tracking-tight">
+              <p className="pt-0.5 font-body text-[22px] font-bold tracking-tight text-[var(--color-text-primary)]">
                 ₹{price.toLocaleString('en-IN')}{' '}
                 <span className="text-xs font-normal text-neutral-500">{unit}</span>
               </p>
@@ -284,18 +280,18 @@ const ListingCard = ({
           <>
             <h3
               title={name}
-              className="font-body text-[13px] sm:text-[14px] font-bold text-slate-900 group-hover:text-amber-800 transition-colors line-clamp-1 leading-snug"
+              className="font-body text-[17px] font-semibold leading-snug text-[var(--color-text-primary)] transition-colors line-clamp-2 group-hover:text-[var(--color-primary)]"
             >
               {name}
             </h3>
             {(location || (amenities && amenities.length > 0)) && (
-              <p className="font-body text-[11px] font-medium text-neutral-500 flex items-center gap-1 line-clamp-1">
+              <p className="flex items-center gap-1 font-body text-[14px] font-medium text-[var(--color-text-secondary)] line-clamp-2">
                 <MapPin size={11} className="text-amber-800/80 shrink-0" />
                 <span className="truncate">{location || amenities?.filter(Boolean).slice(0, 2).join(' · ')}</span>
               </p>
             )}
             {hasPrice && (
-              <p className="pt-0.5 font-body text-[13px] sm:text-[14px] font-bold text-slate-900 tracking-tight">
+              <p className="pt-0.5 font-body text-[22px] font-bold tracking-tight text-[var(--color-text-primary)]">
                 ₹{price.toLocaleString('en-IN')}{' '}
                 <span className="text-xs font-normal text-neutral-500">{unit}</span>
               </p>
@@ -309,24 +305,24 @@ const ListingCard = ({
           <>
             <h3
               title={name || 'Stay in Braj'}
-              className="font-body text-[13px] sm:text-[14px] font-bold text-slate-900 group-hover:text-amber-800 transition-colors line-clamp-1 leading-snug"
+              className="font-body text-[17px] font-semibold leading-snug text-[var(--color-text-primary)] transition-colors line-clamp-2 group-hover:text-[var(--color-primary)]"
             >
               {name || 'Stay in Braj'}
             </h3>
             <div className={compact ? 'pt-0' : 'pt-0.5'}>
               {hasPrice ? (
-                <p className="font-body text-[13px] sm:text-[14px] font-bold text-slate-900 tracking-tight line-clamp-1">
+                <p className="font-body text-[22px] font-bold tracking-tight text-[var(--color-text-primary)] line-clamp-1">
                   ₹{price.toLocaleString('en-IN')}{' '}
                   <span className="text-xs font-normal text-neutral-500">{unit}</span>
                 </p>
               ) : (
-                <p className="font-body text-xs font-semibold text-amber-900 line-clamp-1">
+                <p className="font-body text-sm font-semibold text-[var(--color-accent-text)] line-clamp-2">
                   {pricePlaceholder || copy.emptyPrice}
                 </p>
               )}
             </div>
             {(location || distance || (amenities && amenities.length > 0)) && (
-              <p className="font-body text-[11px] font-medium text-neutral-500 flex items-center gap-1 line-clamp-1">
+              <p className="flex items-center gap-1 font-body text-[14px] font-medium text-[var(--color-text-secondary)] line-clamp-2">
                 <MapPin size={11} className="text-amber-800/80 shrink-0" />
                 <span className="truncate">
                   {distance ? `${distance} · ${location || ''}` : location || amenities?.filter(Boolean).slice(0, 2).join(' · ')}

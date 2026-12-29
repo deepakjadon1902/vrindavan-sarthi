@@ -2,6 +2,9 @@
 
 const TEST_DB_NAME = 'VrindavanSarthi';
 const TEST_ATLAS_HOST = 'cluster0.jtpto1v.mongodb.net';
+const TEST_LOCAL_HOST = '127.0.0.1';
+const TEST_LOCAL_PORT = 27018;
+const TEST_LOCAL_CONFIRMATION = 'VrindavanSarthi-local-isolated';
 const ALLOWED_CONNECT_OPTIONS = new Set(['serverSelectionTimeoutMS', 'connectTimeoutMS']);
 
 const truthyValue = (value) => {
@@ -154,8 +157,24 @@ const validateTestMongoTarget = ({
     throw new Error('PHASE_2_1_MONGO_URI is not a valid MongoDB URI');
   }
 
-  if (parsedUri.protocol !== 'mongodb+srv:' || parsedUri.hostname.toLowerCase() !== TEST_ATLAS_HOST || parsedUri.port) {
-    throw new Error('Refusing MongoDB integration tests: unexpected Atlas hostname or URI scheme');
+  const isApprovedAtlas = parsedUri.protocol === 'mongodb+srv:' &&
+    parsedUri.hostname.toLowerCase() === TEST_ATLAS_HOST && !parsedUri.port;
+  const isExplicitLocal = parsedUri.protocol === 'mongodb:' &&
+    parsedUri.hostname === TEST_LOCAL_HOST &&
+    Number(parsedUri.port) === TEST_LOCAL_PORT &&
+    String(process.env.PHASE_2_1_ALLOW_LOCAL_MONGO || '').trim().toLowerCase() === 'true' &&
+    String(process.env.PHASE_2_1_LOCAL_CONFIRMATION || '').trim() === TEST_LOCAL_CONFIRMATION &&
+    !parsedUri.username && !parsedUri.password && !parsedUri.search;
+  if (!isApprovedAtlas && !isExplicitLocal) {
+    throw new Error(
+      `Refusing MongoDB integration tests: use the approved Atlas target or explicit local target ${TEST_LOCAL_HOST}:${TEST_LOCAL_PORT}/${TEST_DB_NAME}`
+    );
+  }
+  if (isExplicitLocal) {
+    const configuredProductionUri = String(process.env.MONGO_URI || process.env.MONGODB_URI || '').trim();
+    if (configuredProductionUri && configuredProductionUri === uri) {
+      throw new Error('Refusing MongoDB integration tests: local target must not equal the configured application MongoDB URI');
+    }
   }
 
   let configuredDbName;
@@ -209,6 +228,9 @@ const validateTestMongoTarget = ({
 
 module.exports = {
   TEST_ATLAS_HOST,
+  TEST_LOCAL_HOST,
+  TEST_LOCAL_PORT,
+  TEST_LOCAL_CONFIRMATION,
   TEST_DB_NAME,
   validateTestMongoTarget,
 };

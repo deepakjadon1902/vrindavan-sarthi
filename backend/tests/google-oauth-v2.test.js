@@ -115,6 +115,16 @@ const createMemoryUsers = () => {
     findById(id) {
       return { lean: async () => [...users.values()].find((user) => String(user._id) === String(id)) || null };
     },
+    async updateOne(filter, update) {
+      const user = [...users.values()].find((candidate) =>
+        String(candidate._id) === String(filter._id) &&
+        candidate.googleId === filter.googleId &&
+        !candidate.avatar
+      );
+      if (!user) return { acknowledged: true, matchedCount: 0, modifiedCount: 0 };
+      Object.assign(user, update.$set || {});
+      return { acknowledged: true, matchedCount: 1, modifiedCount: 1 };
+    },
     async create(input) {
       if ([...users.values()].some((user) => user.email === input.email || (input.googleId && user.googleId === input.googleId))) {
         const error = new Error('Duplicate test identity');
@@ -341,6 +351,22 @@ test('OAuth V2 config accepts fixed HTTPS callbacks and rejects malformed destin
   }
 });
 
+test('OAuth V2 allows localhost HTTP callbacks only with an explicit non-production opt-in', () => {
+  const local = {
+    GOOGLE_CLIENT_ID: 'test-client',
+    GOOGLE_CLIENT_SECRET: 'test-secret',
+    GOOGLE_OAUTH_V2_CALLBACK_URI: 'http://localhost:8081/api/auth/google/v2/callback',
+    GOOGLE_OAUTH_V2_WEB_CALLBACK_URL: 'http://localhost:8081/auth/google/callback',
+    NODE_ENV: 'development',
+    OAUTH_V2_ALLOW_LOCAL_HTTP: 'true',
+  };
+  const config = readGoogleOAuthV2Config(local);
+  assert.equal(config.googleCallbackUri, local.GOOGLE_OAUTH_V2_CALLBACK_URI);
+  assert.equal(config.webCallbackUrl, local.GOOGLE_OAUTH_V2_WEB_CALLBACK_URL);
+  assert.throws(() => readGoogleOAuthV2Config({ ...local, OAUTH_V2_ALLOW_LOCAL_HTTP: 'false' }));
+  assert.throws(() => readGoogleOAuthV2Config({ ...local, NODE_ENV: 'production' }));
+});
+
 test('start creates hashed state and nonce; web remains available without Android configuration', async (t) => {
   const scenario = await createScenario();
   t.after(scenario.close);
@@ -414,6 +440,57 @@ test('valid callback issues fragment handoff; exchange requires PKCE and succeed
   assert.equal(payload.redirectPath, '/bookings');
   const replay = await exchange(scenario, code);
   assert.equal(replay.status, 400);
+});
+
+test('Google profile photos are saved, backfilled only when empty, and returned to clients', async (t) => {
+  const scenario = await createScenario();
+  t.after(scenario.close);
+  const googlePicture = 'https://lh3.googleusercontent.com/a/test-photo=s96-c';
+
+  const first = await scenario.begin();
+  scenario.setValidClaims(first.nonce, { picture: googlePicture });
+  const firstCallback = await scenario.callback(first.state);
+  const firstCode = codeFromCallback(firstCallback);
+  const firstUser = [...scenario.users.users.values()][0];
+  assert.equal(firstUser.avatar, googlePicture);
+  const firstExchange = await exchange(scenario, firstCode);
+  assert.equal((await firstExchange.json()).user.avatar, googlePicture);
+
+  const linked = await scenario.users.create({
+    name: 'Existing Google User',
+    email: 'existing-google@example.test',
+    googleId: 'existing-google-subject',
+    role: 'user',
+    authProvider: 'google',
+  });
+  const second = await scenario.begin();
+  scenario.setValidClaims(second.nonce, {
+    sub: linked.googleId,
+    email: linked.email,
+    picture: googlePicture,
+  });
+  const secondCallback = await scenario.callback(second.state);
+  assert.ok(codeFromCallback(secondCallback));
+  assert.equal(scenario.users.users.get(String(linked._id)).avatar, googlePicture);
+
+  const customPicture = 'https://res.cloudinary.com/example/image/upload/custom-avatar.jpg';
+  const custom = await scenario.users.create({
+    name: 'Custom Avatar User',
+    email: 'custom-avatar@example.test',
+    googleId: 'custom-avatar-subject',
+    avatar: customPicture,
+    role: 'user',
+    authProvider: 'google',
+  });
+  const third = await scenario.begin();
+  scenario.setValidClaims(third.nonce, {
+    sub: custom.googleId,
+    email: custom.email,
+    picture: googlePicture,
+  });
+  const thirdCallback = await scenario.callback(third.state);
+  assert.ok(codeFromCallback(thirdCallback));
+  assert.equal(custom.avatar, customPicture);
 });
 
 test('Android callback and exchange use the configured App Link, client transaction ID, and PKCE', async (t) => {

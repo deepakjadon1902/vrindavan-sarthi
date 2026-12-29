@@ -1,6 +1,7 @@
 const express = require('express');
 
 const Hotel = require('../models/Hotel');
+const User = require('../models/User');
 const RoomType = require('../models/RoomType');
 const RatePlan = require('../models/RatePlan');
 const RateCalendar = require('../models/RateCalendar');
@@ -89,6 +90,21 @@ router.get('/room-types/:roomTypeId/availability', async (req, res) => {
 
 router.post('/quote', async (req, res) => {
   try {
+    if (rejectInvalidObjectId(res, String(req.body?.hotelId || ''), 'hotelId')) return;
+    const hotel = await Hotel.findById(req.body?.hotelId).select('_id status approvalStatus partnerId').lean();
+    if (!hotel) return res.status(404).json({ success: false, message: 'Hotel not found' });
+    if (hotel.approvalStatus !== 'approved' || hotel.status !== 'active') {
+      return res.status(403).json({ success: false, message: 'This property is not live for accepting reservations.' });
+    }
+    if (hotel.partnerId) {
+      const partner = await User.findOne({
+        _id: hotel.partnerId,
+        role: 'partner',
+        partnerStatus: 'approved',
+        isSuspended: { $ne: true },
+      }).select('_id').lean();
+      if (!partner) return res.status(403).json({ success: false, message: 'This property is temporarily unavailable while partner verification is being updated.' });
+    }
     const quote = await createBookingQuote({
       hotelId: req.body?.hotelId,
       roomTypeId: req.body?.roomTypeId,
@@ -134,6 +150,9 @@ router.post('/manage/room-types/:roomTypeId/plans', async (req, res) => {
       createdByUserId: req.user._id,
       createdByRole: req.user.role,
     });
+    if (plan.isDefault) {
+      await RoomType.updateOne({ _id: roomType._id }, { $set: { pricePerNight: plan.basePrice } });
+    }
     res.status(201).json({ success: true, data: plan });
   } catch (err) {
     if (String(err?.code) === '11000') return res.status(409).json({ success: false, message: 'Rate plan already exists for this room type' });
@@ -154,6 +173,9 @@ router.put('/manage/plans/:ratePlanId', async (req, res) => {
     }
     if (typeof req.body?.active !== 'undefined') plan.active = Boolean(req.body.active);
     await plan.save();
+    if (plan.isDefault) {
+      await RoomType.updateOne({ _id: plan.roomTypeId }, { $set: { pricePerNight: plan.basePrice } });
+    }
     res.json({ success: true, data: plan });
   } catch (err) {
     if (String(err?.code) === '11000') return res.status(409).json({ success: false, message: 'Rate plan already exists for this room type' });

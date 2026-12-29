@@ -108,13 +108,49 @@ const applyRazorpayWebhookBusinessEvent = async (webhookEvent, { queueFactory = 
     return { action: 'ignored', reason: 'missing_order_id' };
   }
 
-  const booking = await Booking.findOne({ razorpayOrderId: context.orderId });
+  const booking = await Booking.findOne({
+    $or: [
+      { razorpayOrderId: context.orderId },
+      { 'paymentOrderHistory.orderId': context.orderId },
+    ],
+  });
   if (booking) {
+    const historicalOrder = Boolean(
+      (Array.isArray(booking.paymentOrderHistory) && booking.paymentOrderHistory.some((entry) => String(entry?.orderId || '') === context.orderId)) ||
+      (booking.razorpayOrderId && String(booking.razorpayOrderId) !== context.orderId)
+    );
     if (context.eventId && booking.razorpayWebhookEventIds?.map(String).includes(context.eventId)) {
       return { action: 'duplicate_booking_event', bookingId: booking._id };
     }
     if (context.eventId) {
       booking.razorpayWebhookEventIds = [...(booking.razorpayWebhookEventIds || []), context.eventId].slice(-25);
+    }
+
+    if (context.eventName === 'payment.captured' && historicalOrder) {
+      const reconciliation = await createOrGetPaymentReconciliation({
+        targetType: 'booking',
+        booking,
+        orderId: context.orderId,
+        paymentId: context.paymentId,
+        expectedAmount: expectedBookingAmountPaise(booking),
+        reason: 'provider_captured_replaced_payment_order',
+        status: 'reconciliation_required',
+      });
+      await markReconciliationRequired(reconciliation, 'provider_captured_replaced_payment_order', {
+        providerAmount: Number(context.payment?.amount || 0),
+        providerStatus: context.status,
+        currency: context.payment?.currency,
+        providerResponseMetadata: context.payment,
+      });
+      await enqueuePaymentReconciliation({
+        targetType: 'booking',
+        targetId: booking._id,
+        paymentId: context.paymentId,
+        queueFactory,
+      });
+      if (context.paymentId && !booking.razorpayPaymentId) booking.razorpayPaymentId = context.paymentId;
+      await booking.save();
+      return { action: 'booking_payment_reconciliation_required', bookingId: booking._id, reason: 'provider_captured_replaced_payment_order' };
     }
 
     if (context.eventName === 'payment.captured') {
@@ -194,6 +230,10 @@ const applyRazorpayWebhookBusinessEvent = async (webhookEvent, { queueFactory = 
       return { action: 'booking_payment_reconciliation_required', bookingId: booking._id, reason: state.reason };
     }
     if (context.eventName === 'payment.failed') {
+      if (historicalOrder) {
+        await booking.save();
+        return { action: 'historical_booking_payment_failed_ignored', bookingId: booking._id };
+      }
       await markBookingFailedFromRazorpay(booking, context.status || 'failed');
       return { action: 'booking_payment_failed', bookingId: booking._id };
     }

@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, MapPin, Shield, ShieldCheck, Clock, User as UserIcon, Star, Landmark, BedDouble, Minus, Plus, MessageCircle, Phone, CalendarDays, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -14,6 +14,8 @@ import { hasPropertyTermsText, normalizePropertyTerms } from '@/components/share
 import { isDharamshalaType } from '@/lib/propertyTypes';
 import { BookingCountdownTimer } from '@/components/BookingCountdownTimer';
 import { filterSafeGallery } from '@/lib/imageSanitizer';
+import { Input } from '@/components/ui/input';
+import { useNetworkState } from '@/lib/networkState';
 
 declare global {
   interface Window {
@@ -90,6 +92,7 @@ const getNextDateKey = (value: string) => {
 
 const RoomTypeDetail = () => {
   const { id } = useParams();
+  const networkState = useNetworkState();
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, user, token } = useAuthStore();
@@ -110,6 +113,8 @@ const RoomTypeDetail = () => {
   const [loading, setLoading] = useState(() => !(getPrefetchedDetail('roomTypes', id) || getCachedListingItem('roomTypes', id)));
   const reqSeq = useRef(0);
   const roomAvailabilityReqSeq = useRef(0);
+  const bookingAttemptKey = useRef('');
+  const [serverQuote, setServerQuote] = useState<any | null>(null);
 
   const [customerFullName, setCustomerFullName] = useState('');
   const [customerMobile, setCustomerMobile] = useState('');
@@ -129,28 +134,63 @@ const RoomTypeDetail = () => {
   const [booked, setBooked] = useState(false);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [availabilityCalendar, setAvailabilityCalendar] = useState<any[] | null>(null);
-  const mainColumnRef = useRef<HTMLDivElement | null>(null);
-  const [bookingPanelHeight, setBookingPanelHeight] = useState<number | null>(null);
+
+  const draftKey = id ? `vvs-booking-draft:${id}` : '';
+  const clearDraft = useCallback(() => {
+    if (!draftKey) return;
+    try { sessionStorage.removeItem(draftKey); } catch { /* storage may be unavailable */ }
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      const raw = sessionStorage.getItem(draftKey);
+      if (!raw) return;
+      const draft = JSON.parse(raw) as { savedAt?: number; ownerKey?: string; idempotencyKey?: string; checkIn?: string; checkOut?: string; customerOrigin?: string; totalAdults?: number; totalChildren?: number; roomQuantity?: number; paymentOption?: 'advance_30' | 'full_100' | ''; propertyTermsAccepted?: boolean };
+      if (!draft.savedAt || Date.now() - draft.savedAt > 30 * 60 * 1000) return clearDraft();
+      const ownerKey = user?.id || user?.email || 'guest';
+      if (draft.ownerKey && draft.ownerKey !== ownerKey) return clearDraft();
+      if (draft.idempotencyKey) bookingAttemptKey.current = draft.idempotencyKey;
+      if (draft.checkIn) setCheckIn(draft.checkIn);
+      if (draft.checkOut) setCheckOut(draft.checkOut);
+      if (typeof draft.customerOrigin === 'string') setCustomerOrigin(draft.customerOrigin);
+      if (Number.isFinite(draft.totalAdults)) setTotalAdults(Math.max(1, Number(draft.totalAdults)));
+      if (Number.isFinite(draft.totalChildren)) setTotalChildren(Math.max(0, Number(draft.totalChildren)));
+      if (Number.isFinite(draft.roomQuantity)) setRoomQuantity(Math.max(1, Number(draft.roomQuantity)));
+      if (draft.paymentOption) setPaymentOption(draft.paymentOption);
+      if (typeof draft.propertyTermsAccepted === 'boolean') setPropertyTermsAccepted(draft.propertyTermsAccepted);
+    } catch {
+      clearDraft();
+    }
+  }, [clearDraft, draftKey, user?.email, user?.id]);
+
+  useEffect(() => {
+    if (!draftKey || booked) return;
+    try {
+      if (!bookingAttemptKey.current) {
+        bookingAttemptKey.current = globalThis.crypto?.randomUUID?.() || `booking-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      }
+      sessionStorage.setItem(draftKey, JSON.stringify({
+        savedAt: Date.now(),
+        ownerKey: user?.id || user?.email || 'guest',
+        idempotencyKey: bookingAttemptKey.current,
+        checkIn,
+        checkOut,
+        customerOrigin,
+        totalAdults,
+        totalChildren,
+        roomQuantity,
+        paymentOption,
+        propertyTermsAccepted,
+      }));
+    } catch { /* storage may be unavailable */ }
+  }, [booked, checkIn, checkOut, customerOrigin, draftKey, paymentOption, propertyTermsAccepted, roomQuantity, totalAdults, totalChildren, user?.email, user?.id]);
 
   useEffect(() => {
     setCustomerFullName(user?.name || '');
     setCustomerMobile(user?.phone || '');
     setCustomerEmail(user?.email || '');
   }, [user]);
-
-  useEffect(() => {
-    const el = mainColumnRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const updateHeight = () => setBookingPanelHeight(Math.ceil(el.getBoundingClientRect().height));
-    updateHeight();
-    const observer = new ResizeObserver(updateHeight);
-    observer.observe(el);
-    window.addEventListener('resize', updateHeight);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', updateHeight);
-    };
-  }, [data]);
 
   useEffect(() => {
     if (!id) return;
@@ -301,7 +341,7 @@ const RoomTypeDetail = () => {
 
   if (loading && !roomType) {
     return (
-      <div className="min-h-screen bg-[#fdfcf9] pt-20 sm:pt-24 pb-16">
+      <div className="min-h-screen bg-[var(--color-background)] pt-20 sm:pt-24 pb-16">
         <div className="mx-auto max-w-6xl px-4 animate-pulse space-y-6">
           <div className="h-6 w-32 rounded-lg bg-neutral-200" />
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_390px] gap-8">
@@ -323,7 +363,7 @@ const RoomTypeDetail = () => {
 
   if (!roomType || !hotel) {
     return (
-      <div className="min-h-screen bg-[#fdfcf9] pt-24 pb-16 flex items-center justify-center px-4">
+      <div className="min-h-screen bg-[var(--color-background)] pt-24 pb-16 flex items-center justify-center px-4">
         <div className="rounded-3xl border border-neutral-200 bg-white p-8 sm:p-10 text-center max-w-md mx-auto shadow-sm">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-800 mb-4">
             <BedDouble size={28} />
@@ -346,22 +386,39 @@ const RoomTypeDetail = () => {
   }
 
   const nights = checkIn && checkOut ? Math.max(1, Math.ceil((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000)) : 1;
-  const baseTotal = Number(roomType.pricePerNight || 0) * nights * roomQuantity;
+  const effectivePaymentOption = isDharamshala ? 'full_100' : paymentOption;
+  const quoteMatchesSelection = Boolean(
+    serverQuote &&
+    String(serverQuote.checkIn || '').slice(0, 10) === checkIn &&
+    String(serverQuote.checkOut || '').slice(0, 10) === checkOut &&
+    Number(serverQuote.roomQuantity || 0) === roomQuantity &&
+    Number(serverQuote.adults || 0) === totalAdults &&
+    Number(serverQuote.children || 0) === totalChildren &&
+    String(serverQuote.paymentOption || '') === String(effectivePaymentOption || '')
+  );
+  const activeQuote = quoteMatchesSelection ? serverQuote : null;
+  const baseTotal = activeQuote
+    ? Math.round(Number(activeQuote.baseAmount || 0))
+    : Number(roomType.pricePerNight || 0) * nights * roomQuantity;
   const taxEnabled = !isDharamshala && Boolean(hotel?.taxEnabled);
-  const taxPercent = taxEnabled
+  const clientTaxPercent = taxEnabled
     ? hotel?.gstMode === 'automatic'
       ? Number(roomType.pricePerNight || 0) <= 7500 ? 5 : 18
       : Math.min(50, Math.max(0, Number(hotel?.taxPercent ?? defaultHotelTaxPercent ?? 12)))
     : 0;
-  const taxTotal = Math.round((baseTotal * taxPercent) / 100);
-  const subtotal = baseTotal + taxTotal;
+  const taxPercent = activeQuote ? Number(activeQuote.taxPercent || 0) : clientTaxPercent;
+  const taxTotal = activeQuote ? Math.round(Number(activeQuote.taxAmount || 0)) : Math.round((baseTotal * taxPercent) / 100);
+  const subtotal = activeQuote ? Math.round(Number(activeQuote.subtotal || activeQuote.checkoutSubtotal || 0)) : baseTotal + taxTotal;
   const dharamshalaServiceFee = hotel?.dharamshalaPlatformFeeEnabled === false ? 0 : Math.max(0, Math.round(Number(hotel?.dharamshalaServiceFee ?? 79)));
   const convenienceFeePercent = isDharamshala ? 0 : 4.45;
-  const convenienceFee = isDharamshala ? dharamshalaServiceFee : Math.round(baseTotal * (convenienceFeePercent / 100));
-  const total = subtotal + convenienceFee;
-  const effectivePaymentOption = isDharamshala ? 'full_100' : paymentOption;
-  const payableNow = isDharamshala ? 0 : effectivePaymentOption === 'full_100' ? total : effectivePaymentOption === 'advance_30' ? Math.round(total * 0.3) : 0;
-  const balanceLater = Math.max(0, total - payableNow);
+  const convenienceFee = activeQuote
+    ? Math.round(Number(activeQuote.convenienceFeeAmount || 0))
+    : isDharamshala ? dharamshalaServiceFee : Math.round(baseTotal * (convenienceFeePercent / 100));
+  const total = activeQuote ? Math.round(Number(activeQuote.totalAmount || 0)) : subtotal + convenienceFee;
+  const payableNow = activeQuote
+    ? Math.round(Number(activeQuote.advanceAmount || 0))
+    : isDharamshala ? 0 : effectivePaymentOption === 'full_100' ? total : effectivePaymentOption === 'advance_30' ? Math.round(total * 0.3) : 0;
+  const balanceLater = activeQuote ? Math.round(Number(activeQuote.balanceAmount || 0)) : Math.max(0, total - payableNow);
   const availableCount = availableCountForSelection;
   const totalCount = typeof roomType.totalCount === 'number' ? roomType.totalCount : null;
   const roomAvailability = selectedRoomAvailability.length
@@ -450,7 +507,10 @@ const RoomTypeDetail = () => {
     return true;
   };
 
-  const buildBookingPayload = () => {
+  const buildBookingPayload = (quoteOverride?: any) => {
+    if (!bookingAttemptKey.current) {
+      bookingAttemptKey.current = globalThis.crypto?.randomUUID?.() || `booking-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
     return {
       hotelId: hotel?._id,
       roomTypeId: roomType?._id,
@@ -468,12 +528,20 @@ const RoomTypeDetail = () => {
       paymentMethod: 'online',
       paymentProvider: 'razorpay',
       paymentOption: effectivePaymentOption,
+      quoteId: quoteOverride?.quoteId || activeQuote?.quoteId || serverQuote?.quoteId,
       propertyTermsAccepted,
       acceptedPropertyTermsVersion: propertyTerms.currentVersion,
+      idempotencyKey: bookingAttemptKey.current,
     };
   };
 
   const startRazorpayPayment = async () => {
+    if (networkState !== 'online') {
+      toast.error(networkState === 'offline'
+        ? "You're offline. Reconnect before starting a booking."
+        : 'Booking services are temporarily unavailable. Please retry in a moment.');
+      return;
+    }
     const ok = validateBookingForm();
     if (!ok) return;
     if (!showPrices && !isDharamshala) {
@@ -489,8 +557,33 @@ const RoomTypeDetail = () => {
     setIsStartingPayment(true);
     let pendingRazorpayBookingId = '';
     let pendingGuestAccessToken = '';
+    let bookingQuote: any = null;
     try {
-      const bookingResult = await createRoomTypeBooking(buildBookingPayload());
+      if (canShowRoomPrices && !isDharamshala) {
+        const quoteRes = await api.post('/rates/quote', {
+          hotelId: hotel?._id,
+          roomTypeId: roomType?._id,
+          checkIn,
+          checkOut,
+          roomQuantity,
+          adults: totalAdults,
+          children: totalChildren,
+          paymentOption: effectivePaymentOption,
+          hasPet: false,
+        });
+        bookingQuote = quoteRes.data?.data;
+        if (!bookingQuote || !Number.isFinite(Number(bookingQuote.totalAmount))) {
+          throw new Error('The current booking quote could not be verified. Please try again.');
+        }
+        const displayedTotal = Math.round(total);
+        setServerQuote(bookingQuote);
+        if (Math.round(Number(bookingQuote.totalAmount)) !== displayedTotal) {
+          setIsStartingPayment(false);
+          toast.message('The room price was updated. Review the new total and continue again.');
+          return;
+        }
+      }
+      const bookingResult = await createRoomTypeBooking(buildBookingPayload(bookingQuote));
       if (!bookingResult.success || !bookingResult.data?.id) {
         toast.error(bookingResult.error || 'Booking failed');
         setIsStartingPayment(false);
@@ -510,6 +603,7 @@ const RoomTypeDetail = () => {
         setSubmittedBooking(pendingBooking);
         setIsRequestSubmitted(true);
         setBooked(true);
+        clearDraft();
         if (guestAccountMessage) toast.info(guestAccountMessage);
         toast.success(isDharamshala ? 'Request submitted. The Dharamshala will confirm availability before payment.' : 'Request submitted. The property will confirm availability before payment.');
         setIsStartingPayment(false);
@@ -561,7 +655,7 @@ const RoomTypeDetail = () => {
           ondismiss: async () => {
             await markRazorpayAttemptFailed('dismissed');
             setIsStartingPayment(false);
-            toast.message('Payment cancelled. Booking marked as failed.');
+            toast.message('Payment cancelled. You can retry while this booking hold is active.');
           },
         },
         handler: async (response: any) => {
@@ -580,6 +674,7 @@ const RoomTypeDetail = () => {
             if (guestAccountMessage) toast.info(guestAccountMessage);
             toast.success(pendingBooking.isWaitlisted ? 'Payment verified. You are on the waitlist.' : 'Payment verified. Booking confirmed!');
             if (confirmedBookingId) { const target = token ? `/bookings/${confirmedBookingId}/confirmed` : `/bookings/${confirmedBookingId}/confirmed?token=${encodeURIComponent(guestAccessToken)}`; navigate(target, { replace: true }); }
+            clearDraft();
           } catch (err: any) {
             await markRazorpayAttemptFailed('verification_failed', response?.razorpay_payment_id);
             toast.error(err?.response?.data?.message || 'Payment verification failed');
@@ -653,10 +748,10 @@ const RoomTypeDetail = () => {
   };
 
   // ── Shared input style ──────────────────────────────────────────────────────
-  const inputCls = "premium-field w-full px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground";
+  const inputCls = "premium-field phase3-control w-full px-3 text-base text-foreground placeholder:text-muted-foreground";
 
   return (
-    <div className="braj-page min-h-screen pt-4 pb-24 lg:pb-8">
+    <div className="braj-page min-h-screen pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8">
       <SEO
         title={`${roomType.name} at ${hotel.name}`}
         description={roomDescription}
@@ -669,7 +764,7 @@ const RoomTypeDetail = () => {
         {/* Back button */}
         <button
           onClick={() => navigate(-1)}
-          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mt-0 mb-4 transition-colors"
+          className="flex min-h-12 items-center gap-2 text-sm text-muted-foreground hover:text-foreground mt-0 mb-4 transition-colors"
         >
           <span className="premium-icon-button inline-flex h-7 w-7 items-center justify-center">
             <ArrowLeft size={14} />
@@ -679,10 +774,10 @@ const RoomTypeDetail = () => {
 
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_400px]">
           {/* ── Left / Main ──────────────────────────────────────────────── */}
-          <div ref={mainColumnRef} className="min-w-0 space-y-5">
+          <div className="contents">
 
             {/* Image carousel */}
-            <div className="overflow-hidden rounded-lg shadow-sm">
+            <div data-testid="room-gallery" className="order-1 row-start-1 min-w-0 overflow-hidden rounded-2xl border border-[var(--color-border)] bg-white p-2 shadow-[var(--shadow-card)] lg:col-start-1 lg:row-start-1">
               <ImageCarousel
                 images={images}
                 alt={roomType.name}
@@ -691,7 +786,7 @@ const RoomTypeDetail = () => {
             </div>
 
             {/* Room info card */}
-            <div className="premium-surface space-y-5 p-4 sm:p-6">
+            <div data-testid="room-information" className="order-3 row-start-3 min-w-0 premium-surface space-y-5 p-4 sm:p-6 lg:col-start-1 lg:row-start-2">
               {/* Title row */}
               <div>
                 <h1 className="font-display text-2xl font-bold text-foreground leading-tight">{roomType.name}</h1>
@@ -788,7 +883,7 @@ const RoomTypeDetail = () => {
           </div>
 
           {/* ── Right / Booking sidebar ───────────────────────────────────── */}
-          <div className="min-w-0 lg:flex lg:h-full">
+          <div className="order-2 row-start-2 min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:self-start lg:sticky lg:top-24">
             {booked ? (
               <div className="premium-surface p-5 sm:p-6 text-center space-y-4">
                 <div className="w-12 h-12 rounded-full bg-brand-green/12 text-brand-green flex items-center justify-center mx-auto">
@@ -851,15 +946,14 @@ const RoomTypeDetail = () => {
               </div>
             ) : (
               <div
-                id="booking-form-section" className="premium-surface premium-sidebar-scroll space-y-4 p-4 sm:p-5 lg:h-[var(--booking-panel-height)] lg:max-h-[var(--booking-panel-height)] lg:w-full lg:overflow-y-auto"
-                style={bookingPanelHeight ? ({ '--booking-panel-height': `${bookingPanelHeight}px` } as CSSProperties) : undefined}
+                id="booking-form-section" className="premium-surface premium-sidebar-scroll space-y-4 p-4 sm:p-5 lg:max-h-[calc(100vh-8rem)] lg:w-full lg:overflow-y-auto"
               >
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">{isDharamshala ? 'Request Room' : 'Book Room'}</p>
                       {canShowRoomPrices ? (
-                        <p className="mt-1 text-3xl font-bold text-brand-crimson">
+                        <p className="phase3-money mt-1 text-3xl font-bold text-brand-green">
                           Rs. {Number(roomType.pricePerNight || 0).toLocaleString('en-IN')}
                           <span className="ml-1 text-xs font-medium text-gray-400">/ night</span>
                         </p>
@@ -904,39 +998,39 @@ const RoomTypeDetail = () => {
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
-                      <label className="block rounded-xl border border-gray-100 bg-gray-50 px-3 py-2">
-                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400">Check-in</span>
-                        <input type="date" min={todayKey} value={checkIn} onChange={(e) => handleCheckInDateChange(e.target.value)} className="h-9 w-full bg-transparent text-sm font-bold text-gray-900 outline-none" />
+                    <label className="block rounded-xl border border-[var(--color-control-border)] bg-white px-3 py-2">
+                        <span className="mb-1 block text-sm font-medium text-[var(--color-text-secondary)]">Check-in</span>
+                        <input type="date" min={todayKey} value={checkIn} onChange={(e) => handleCheckInDateChange(e.target.value)} className="phase3-control h-12 w-full border-0 bg-transparent px-0 text-base font-semibold outline-none shadow-none" />
                       </label>
-                      <label className="block rounded-xl border border-gray-100 bg-gray-50 px-3 py-2">
-                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400">Check-out</span>
-                        <input type="date" min={checkOutMinKey} value={checkOut} onChange={(e) => handleCheckOutDateChange(e.target.value)} className="h-9 w-full bg-transparent text-sm font-bold text-gray-900 outline-none" />
+                      <label className="block rounded-xl border border-[var(--color-control-border)] bg-white px-3 py-2">
+                        <span className="mb-1 block text-sm font-medium text-[var(--color-text-secondary)]">Check-out</span>
+                        <input type="date" min={checkOutMinKey} value={checkOut} onChange={(e) => handleCheckOutDateChange(e.target.value)} className="phase3-control h-12 w-full border-0 bg-transparent px-0 text-base font-semibold outline-none shadow-none" />
                       </label>
                     </div>
 
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <div className="rounded-xl border border-gray-100 bg-gray-50 p-2.5">
+                      <div className="rounded-xl border border-[var(--color-control-border)] bg-white p-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-gray-500">Rooms</span>
                           <div className="flex items-center overflow-hidden rounded-lg border border-gray-200 bg-white">
-                            <button type="button" onClick={() => setRoomQuantity((prev) => Math.max(1, prev - 1))} disabled={roomQuantity <= 1} className="grid h-8 w-8 place-items-center text-gray-700 disabled:opacity-40" aria-label="Decrease rooms">
+                            <button type="button" onClick={() => setRoomQuantity((prev) => Math.max(1, prev - 1))} disabled={roomQuantity <= 1} className="grid h-12 w-12 place-items-center text-gray-700 disabled:opacity-40" aria-label="Decrease rooms">
                               <Minus size={13} />
                             </button>
-                            <div className="grid h-8 min-w-9 place-items-center border-x border-gray-200 px-2 text-sm font-bold">{roomQuantity}</div>
-                            <button type="button" onClick={() => setRoomQuantity((prev) => Math.min(maxRoomQuantity, prev + 1))} disabled={roomQuantity >= maxRoomQuantity} className="grid h-8 w-8 place-items-center text-gray-700 disabled:opacity-40" aria-label="Increase rooms">
+                            <div className="grid h-12 min-w-12 place-items-center border-x border-gray-200 px-2 text-base font-bold">{roomQuantity}</div>
+                            <button type="button" onClick={() => setRoomQuantity((prev) => Math.min(maxRoomQuantity, prev + 1))} disabled={roomQuantity >= maxRoomQuantity} className="grid h-12 w-12 place-items-center text-gray-700 disabled:opacity-40" aria-label="Increase rooms">
                               <Plus size={13} />
                             </button>
                           </div>
                         </div>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
-                        <label className="block rounded-xl border border-gray-100 bg-gray-50 px-3 py-2">
-                          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400">Adults</span>
-                          <input type="number" min={1} max={maxAdultsForSelection} value={totalAdults} onChange={(e) => setTotalAdults(Math.min(maxAdultsForSelection, Math.max(1, Number(e.target.value || 1))))} className="h-8 w-full bg-transparent text-sm font-bold outline-none" />
+                        <label className="block rounded-xl border border-[var(--color-control-border)] bg-white px-3 py-2">
+                          <span className="mb-1 block text-sm font-medium text-[var(--color-text-secondary)]">Adults</span>
+                          <input type="number" min={1} max={maxAdultsForSelection} value={totalAdults} onChange={(e) => setTotalAdults(Math.min(maxAdultsForSelection, Math.max(1, Number(e.target.value || 1))))} className="phase3-control h-12 w-full border-0 bg-transparent px-0 text-base font-semibold outline-none shadow-none" />
                         </label>
-                        <label className="block rounded-xl border border-gray-100 bg-gray-50 px-3 py-2">
-                          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400">Children</span>
-                          <input type="number" min={0} max={maxChildrenForSelection} value={totalChildren} onChange={(e) => setTotalChildren(Math.min(maxChildrenForSelection, Math.max(0, Number(e.target.value || 0))))} className="h-8 w-full bg-transparent text-sm font-bold outline-none" />
+                        <label className="block rounded-xl border border-[var(--color-control-border)] bg-white px-3 py-2">
+                          <span className="mb-1 block text-sm font-medium text-[var(--color-text-secondary)]">Children</span>
+                          <input type="number" min={0} max={maxChildrenForSelection} value={totalChildren} onChange={(e) => setTotalChildren(Math.min(maxChildrenForSelection, Math.max(0, Number(e.target.value || 0))))} className="phase3-control h-12 w-full border-0 bg-transparent px-0 text-base font-semibold outline-none shadow-none" />
                         </label>
                       </div>
                     </div>
@@ -957,12 +1051,12 @@ const RoomTypeDetail = () => {
                         </Link>
                       )}
                     </div>
-                    <input value={customerFullName} onChange={(e) => setCustomerFullName(e.target.value)} placeholder="Full Name" className={inputCls} />
+                    <Input value={customerFullName} onChange={(e) => setCustomerFullName(e.target.value)} placeholder="Full Name" aria-label="Full name" className={inputCls} />
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <input value={customerMobile} onChange={(e) => setCustomerMobile(e.target.value)} placeholder="Mobile Number" className={inputCls} />
-                      <input value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} placeholder="Email" className={inputCls} />
+                      <Input value={customerMobile} onChange={(e) => setCustomerMobile(e.target.value)} placeholder="Mobile Number" aria-label="Mobile number" className={inputCls} />
+                      <Input type="email" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} placeholder="Email" aria-label="Email address" className={inputCls} />
                     </div>
-                    <input value={customerOrigin} onChange={(e) => setCustomerOrigin(e.target.value)} placeholder="Origin / City of Departure (e.g. New Delhi, Jaipur, Mumbai)" className={inputCls} />
+                    <Input value={customerOrigin} onChange={(e) => setCustomerOrigin(e.target.value)} placeholder="Origin / City of Departure (e.g. New Delhi, Jaipur, Mumbai)" aria-label="Origin or city of departure" className={inputCls} />
                     {!isAuthenticated && (
                       <p className="rounded-lg border border-amber-100 bg-amber-50/70 px-3 py-2 text-[11px] leading-5 text-amber-800">
                         Booking as a guest. You will receive a secure direct link to track your reservation. Creating an account with a custom password is fully optional.
@@ -977,21 +1071,21 @@ const RoomTypeDetail = () => {
                       <div className="space-y-1.5 rounded-xl bg-gray-50 p-3 text-sm">
                         <div className="flex justify-between gap-3 text-gray-500">
                           <span>{nights} night(s) x {roomQuantity} room(s)</span>
-                          <span className="text-gray-700">Rs. {baseTotal.toLocaleString('en-IN')}</span>
+                          <span className="phase3-money text-gray-700">Rs. {baseTotal.toLocaleString('en-IN')}</span>
                         </div>
                         {taxEnabled && (
                           <div className="flex justify-between gap-3 text-gray-500">
                             <span>Taxes</span>
-                            <span className="text-gray-700">Rs. {taxTotal.toLocaleString('en-IN')}</span>
+                            <span className="phase3-money text-gray-700">Rs. {taxTotal.toLocaleString('en-IN')}</span>
                           </div>
                         )}
                         <div className="flex justify-between gap-3 text-gray-500">
                           <span>Platform fee</span>
-                          <span className="text-gray-700">Rs. {convenienceFee.toLocaleString('en-IN')}</span>
+                          <span className="phase3-money text-gray-700">Rs. {convenienceFee.toLocaleString('en-IN')}</span>
                         </div>
                         <div className="flex justify-between gap-3 border-t border-gray-200 pt-2 text-base font-bold">
                           <span>Total</span>
-                          <span className="text-brand-crimson">Rs. {total.toLocaleString('en-IN')}</span>
+                          <span className="phase3-money text-brand-green">Rs. {total.toLocaleString('en-IN')}</span>
                         </div>
                       </div>
                     )}
@@ -1009,7 +1103,7 @@ const RoomTypeDetail = () => {
                         {effectivePaymentOption && (
                           <div className="flex justify-between rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-sm">
                             <span className="text-gray-600">Payable now</span>
-                            <span className="font-bold text-brand-crimson">Rs. {payableNow.toLocaleString('en-IN')}</span>
+                            <span className="phase3-money font-bold text-brand-green">Rs. {payableNow.toLocaleString('en-IN')}</span>
                           </div>
                         )}
                         {effectivePaymentOption === 'advance_30' && (
@@ -1083,7 +1177,7 @@ const RoomTypeDetail = () => {
                       <button
                         onClick={startRazorpayPayment}
                         disabled={isStartingPayment || (mustAcceptPropertyTerms && !propertyTermsAccepted) || isRequestedQuantityUnavailable}
-                        className="btn-emerald w-full rounded-xl py-3 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50 shadow-sm"
+                        className="btn-emerald min-h-[52px] w-full rounded-xl px-4 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50 shadow-sm"
                       >
                         {getPrimaryButtonText()}
                       </button>
@@ -1092,7 +1186,7 @@ const RoomTypeDetail = () => {
                         <button type="button" onClick={() => void loadAvailabilityCalendar()} className="w-full rounded-xl border border-gray-200 bg-white py-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50">
                           Recheck availability
                         </button>
-                        <button onClick={startRazorpayPayment} disabled={isStartingPayment || (mustAcceptPropertyTerms && !propertyTermsAccepted) || isRequestedQuantityUnavailable} className="btn-emerald w-full rounded-xl py-3 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50 shadow-sm">
+                        <button onClick={startRazorpayPayment} disabled={isStartingPayment || (mustAcceptPropertyTerms && !propertyTermsAccepted) || isRequestedQuantityUnavailable} className="btn-emerald min-h-[52px] w-full rounded-xl px-4 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50 shadow-sm">
                           {getPrimaryButtonText()}
                         </button>
                       </div>
@@ -1118,10 +1212,10 @@ const RoomTypeDetail = () => {
         </div>
 
         {/* Mobile Sticky Booking Bar */}
-        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-neutral-200 px-4 py-2.5 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] flex items-center justify-between gap-3">
+        <div className="phase3-sticky-bar lg:hidden fixed left-0 right-0 bg-white/95 backdrop-blur-md border-t border-[var(--color-border)] px-4 py-2.5 shadow-[0_-4px_20px_rgba(24,40,33,0.10)] flex items-center justify-between gap-3">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Amount</p>
-            <p className="text-lg font-bold text-slate-900 leading-tight">
+            <p className="phase3-money text-lg font-bold text-slate-900 leading-tight">
               {canShowRoomPrices && !isDharamshala ? `Rs. ${total.toLocaleString('en-IN')}` : isDharamshala ? 'Free Request' : 'Price on request'}
               {canShowRoomPrices && !isDharamshala && <span className="text-[11px] font-normal text-slate-500 ml-1">({nights}N)</span>}
             </p>
@@ -1136,7 +1230,7 @@ const RoomTypeDetail = () => {
                 startRazorpayPayment();
               }
             }}
-            className="btn-emerald px-5 py-2.5 text-sm font-bold shadow-sm"
+            className="btn-emerald min-h-[52px] px-5 text-sm font-bold shadow-sm"
           >
             {booked ? 'Track Status' : isDharamshala ? 'Request Room' : 'Book Room'}
           </button>

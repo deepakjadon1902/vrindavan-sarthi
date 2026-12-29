@@ -1,0 +1,851 @@
+{
+  "generatedAt": "2026-12-29T09:41:57.657Z",
+  "baseUrl": "http://127.0.0.1:8081",
+  "routeCount": 84,
+  "passed": 84,
+  "failed": 0,
+  "results": [
+    {
+      "route": "/",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/",
+      "bodyText": "Vrindavan Sarthi Sacred Braj Pilgrimage Stays & Yatras Sacred Stays in Holy Braj Verified dharamshalas, hotel rooms, cabs, and guided parikrama tours near Mathura & Vrindavan temples. Dharamshalas Hotels Home Stays Cabs ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/hotels",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/hotels",
+      "bodyText": "Vrindavan Sarthi All Stays Dharamshalas Hotels Home Stays Guest Houses Recommended Highest Rated Price: Low to High Near Me (GPS) All Braj Dham Kirti Mandir Radha Rani Temple Prem Mandir ISKCON Temple Banke Bihari Temple",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/hotels/test-hotel",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/hotels/test-hotel",
+      "bodyText": "Vrindavan Sarthi Home Hotels Details Back to Hotels Braj New Verified Listing AVAILABLE ROOMS Select dates, then choose a room type. Check-in Check-out Loading rooms... HOTEL DETAILS BOOKING MADE EASY Simple room booking",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/rooms",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/rooms",
+      "bodyText": "Vrindavan Sarthi Verified Braj Stays Near Me (GPS) All Braj Dham Kirti Mandir Radha Rani Temple Prem Mandir ISKCON Temple Banke Bihari Temple Radha Raman Temple Mathura Junction Govardhan Shri Krishna Janmabhoomi Shri Dw",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/rooms/test-room",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/rooms",
+      "bodyText": "Vrindavan Sarthi Verified Braj Stays Near Me (GPS) All Braj Dham Kirti Mandir Radha Rani Temple Prem Mandir ISKCON Temple Banke Bihari Temple Radha Raman Temple Mathura Junction Govardhan Shri Krishna Janmabhoomi Shri Dw",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/room-types/test-room",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/room-types/test-room",
+      "bodyText": "Vrindavan Sarthi Home Rooms Details Room Type Not Found This room configuration is either no longer available or was updated. Explore other verified stays across Vrindavan and Braj. Explore All Rooms View Stays Direct Pi",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/cabs",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/cabs",
+      "bodyText": "Vrindavan Sarthi 24/7 WhatsApp Booking Pilgrimage Cabs & Taxis 0 vehicles No cabs listed Please check again soon. Direct Pilgrim Helpline 8679820256 Instant WhatsApp Enquiry Chat with Braj Coordinator Location in Holy Br",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/cabs/test-cab",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/cabs/test-cab",
+      "bodyText": "Vrindavan Sarthi Home Cabs Details Back PRIVATE CAB Payment After availability check Vehicle Details Type Seats Driver Shared after confirmation Advance 30% or full BOOKING MADE EASY Cab request Share route and time. We ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/tours",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/tours",
+      "bodyText": "Vrindavan Sarthi Destinations Duration 1 Day 2 Days 3 Days Budget Up to ₹1,500 Up to ₹2,500 Above ₹2,500 Darshan & Yatra Packages 0 packages No tours listed Please check again soon. Direct Pilgrim Helpline 8679820256 Ins",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/tours/test-tour",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/tours/test-tour",
+      "bodyText": "Vrindavan Sarthi Home Tours Details Tour not found Back to Tours Direct Pilgrim Helpline 8679820256 Instant WhatsApp Enquiry Chat with Braj Coordinator Location in Holy Braj Raja wala mandir, Infront of Giriraj ji Mahara",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/shop",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/shop",
+      "bodyText": "Vrindavan Sarthi DIVINE SHOP Sacred Souvenirs Hand-picked pooja items, devotional books, and blessed memorabilia from the holy land of Braj All No Products Found Check back soon for new arrivals from Braj. Direct Pilgrim",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/shop/test-product",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/shop/test-product",
+      "bodyText": "Vrindavan Sarthi Home Shop Details Product not found Back to Shop Direct Pilgrim Helpline 8679820256 Instant WhatsApp Enquiry Chat with Braj Coordinator Location in Holy Braj Raja wala mandir, Infront of Giriraj ji Mahar",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/track-order",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/track-order",
+      "bodyText": "Vrindavan Sarthi Home Track Order Track Order Enter your 5-digit tracking ID Track Direct Pilgrim Helpline 8679820256 Instant WhatsApp Enquiry Chat with Braj Coordinator Location in Holy Braj Raja wala mandir, Infront of",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/about",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/about",
+      "bodyText": "Vrindavan Sarthi Home About ABOUT VRINDAVAN SARTHI Reliable pilgrimage travel support across Braj. We help pilgrims find verified stays, practical transport, and guided local support so their energy stays focused on dars",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/contact",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/contact",
+      "bodyText": "Vrindavan Sarthi Home Contact REACH OUT Get In Touch We're here to help you plan your perfect Braj journey Contact Information Address Raja wala mandir, Infront of Giriraj ji Maharaj, Goverdhan, Mathura, Uttar Pradesh 28",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/careers",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/careers",
+      "bodyText": "Vrindavan Sarthi Home Careers Careers at Vrindavan Sarthi Help pilgrims explore Braj with confidence, from finding a welcoming place to stay to planning journeys with local guides and drivers. Explore openings Open posit",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/careers/job/test-job",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/careers/job/test-job",
+      "bodyText": "Vrindavan Sarthi Home Careers Job details All openings Apply for this role Apply for this role Full name Email address Phone (optional) City (optional) Relevant experience (optional) Resume PDF, DOC or DOCX, under 10 MB ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/careers/jobs/test-job",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/careers/jobs/test-job",
+      "bodyText": "Vrindavan Sarthi Home Careers Job details All openings Apply for this role Apply for this role Full name Email address Phone (optional) City (optional) Relevant experience (optional) Resume PDF, DOC or DOCX, under 10 MB ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/careers/test-job",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/careers/test-job",
+      "bodyText": "Vrindavan Sarthi Home Careers Job details All openings Apply for this role Apply for this role Full name Email address Phone (optional) City (optional) Relevant experience (optional) Resume PDF, DOC or DOCX, under 10 MB ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/terms",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/terms",
+      "bodyText": "Vrindavan Sarthi Home Terms Terms of Service Platform Fees and Dharamshala Charges For Dharamshala booking requests, Vrindavan Sarthi may charge an admin-configured platform fee after the Dharamshala partner accepts the ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/privacy",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/privacy",
+      "bodyText": "Vrindavan Sarthi Home Privacy Privacy Policy 1. Information We Collect Depending on how you use Vrindavan Sarthi, we collect account details such as name, email address, phone number, profile image, address, authenticati",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/delete-account",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/delete-account",
+      "bodyText": "Vrindavan Sarthi Home Details PRIVACY CONTROLS Delete your Vrindavan Sarthi account You can submit a request here without signing in. We verify the account email before accepting it. This page is also available from the ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/cancellation-policy",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/cancellation-policy",
+      "bodyText": "Vrindavan Sarthi Home Cancellation Policy BOOKING PROTECTION Cancellation Policy Clear rules for cancelling hotel, room, cab, tour, Dharamshala enquiry, and shop order requests made through Vrindavan Sarthi. Last updated",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/verify-booking",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/verify-booking",
+      "bodyText": "Vrindavan Sarthi Home Details Vrindavan Sarthi Enterprises Official Booking Voucher & Reservation Verification Desk Camera Scanner Scan Voucher QR with Camera OR ENTER BOOKING REFERENCE BOOKING REFERENCE, PNR, OR SCANNED",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/does-not-exist",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/does-not-exist",
+      "bodyText": "Vrindavan Sarthi Home Details 404 Oops! Page not found Return to Home Direct Pilgrim Helpline 8679820256 Instant WhatsApp Enquiry Chat with Braj Coordinator Location in Holy Braj Raja wala mandir, Infront of Giriraj ji M",
+      "consoleErrors": [
+        "404 Error: User attempted to access non-existent route: /does-not-exist"
+      ],
+      "pageErrors": []
+    },
+    {
+      "route": "/login",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/login",
+      "bodyText": "Back to Braj Vrindavan Sarthi Welcome Back Sign in to continue your booking journey Continue with Google OR Email Address We will send a 6-digit login code to your email. No password required. Send Login Code Or sign in ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/forgot-password",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/forgot-password",
+      "bodyText": "Back to login Vrindavan Sarthi Secure account recovery Forgot Password Enter your registered email to receive an OTP. Email Send OTP Back to Login • Vrindavan Sarthi",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/reset-password",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/reset-password",
+      "bodyText": "Back to login Vrindavan Sarthi Secure account recovery Reset Password Set a new password for your account. New Password Confirm Password Save New Password Back to Login",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/register",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/register",
+      "bodyText": "Back to Braj Vrindavan Sarthi Create Account Join us for a simple booking experience Continue with Google OR Personal Details Full Name * Email * Phone * Street Address City State PIN Password * Confirm Password * Create",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/register?role=partner",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/register?role=partner",
+      "bodyText": "Back to Braj Vrindavan Sarthi Create Partner Account Register your property for verification review Register as Partner List your hotel or dharamshala on Vrindavan Sarthi. Your listing will be reviewed before going live.",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/auth/google/callback",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/auth/google/callback",
+      "bodyText": "Google login failed Google sign-in could not be completed. Please try again. Back to Login",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/login",
+      "requiredRole": "guest",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/login",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/profile",
+      "requiredRole": "user",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/profile",
+      "bodyText": "Vrindavan Sarthi S Stage 3 Customer stage3-user@example.test Edit Profile 0 Total Bookings 0 Active Bookings ₹0 Total Spent Invalid Date Member Since Personal Information Full Name Stage 3 Customer Email Address stage3-u",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/bookings",
+      "requiredRole": "user",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/bookings",
+      "bodyText": "Vrindavan Sarthi TRAVEL DESK My Bookings Track stays, Dharamshala requests, cab rides, and tour reservations in one place. Book Again TOTAL BOOKINGS 0 CONFIRMED 0 PENDING 0 TOTAL SPENT 0 All 0 Upcoming 0 Current 0 Pendin",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/my-bookings",
+      "requiredRole": "user",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/bookings",
+      "bodyText": "Vrindavan Sarthi TRAVEL DESK My Bookings Track stays, Dharamshala requests, cab rides, and tour reservations in one place. Book Again TOTAL BOOKINGS 0 CONFIRMED 0 PENDING 0 TOTAL SPENT 0 All 0 Upcoming 0 Current 0 Pendin",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/bookings/test-booking",
+      "requiredRole": "user",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/bookings/test-booking",
+      "bodyText": "Vrindavan Sarthi Booking Not Found We could not locate this reservation record. It may have expired or been removed. Return to My Bookings Direct Pilgrim Helpline 8679820256 Instant WhatsApp Enquiry Chat with Braj Coordi",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/bookings/test-booking/confirmed",
+      "requiredRole": "user",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/bookings/test-booking/confirmed",
+      "bodyText": "Vrindavan Sarthi Booking not found This reservation record could not be located. Go to My Bookings Direct Pilgrim Helpline 8679820256 Instant WhatsApp Enquiry Chat with Braj Coordinator Location in Holy Braj Raja wala ma",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/my-orders",
+      "requiredRole": "user",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/my-orders",
+      "bodyText": "Vrindavan Sarthi My Orders 0 order(s) No Orders Yet Browse our shop to find something you'll love! Go to Shop Direct Pilgrim Helpline 8679820256 Instant WhatsApp Enquiry Chat with Braj Coordinator Location in Holy Braj R",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner",
+      "bodyText": "Back to Braj Vrindavan Sarthi Welcome Back Sign in to continue your booking journey Continue with Google OR Email Address We will send a 6-digit login code to your email. No password required. Send Login Code Or sign in ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/hotels",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner/hotels",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/cabs",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner/cabs",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/inventory",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner/inventory",
+      "bodyText": "Back to Braj Vrindavan Sarthi Welcome Back Sign in to continue your booking journey Continue with Google OR Email Address We will send a 6-digit login code to your email. No password required. Send Login Code Or sign in ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/rates",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner/rates",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/availability",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner/availability",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/listings",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/login",
+      "bodyText": "Back to Braj Vrindavan Sarthi Welcome Back Sign in to continue your booking journey Continue with Google OR Email Address We will send a 6-digit login code to your email. No password required. Send Login Code Or sign in ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/bookings",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner/bookings",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/scan",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner/scan",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/payments",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner/payments",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/bank-details",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner/bank-details",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/terms",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner/terms",
+      "bodyText": "Loading…",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/profile-settings",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner/profile-settings",
+      "bodyText": "Back to Braj Vrindavan Sarthi Welcome Back Sign in to continue your booking journey Continue with Google OR Email Address We will send a 6-digit login code to your email. No password required. Send Login Code Or sign in ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/partner/communications",
+      "requiredRole": "partner",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/partner/communications",
+      "bodyText": "Back to Braj Vrindavan Sarthi Welcome Back Sign in to continue your booking journey Continue with Google OR Email Address We will send a 6-digit login code to your email. No password required. Send Login Code Or sign in ",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/hotels",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/hotels",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/inventory",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/inventory",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/availability",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/availability",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/cabs",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/cabs",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/cab-fares",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/cab-fares",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/tours",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/tours",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/partners",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/partners",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/partner-requests",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/partner-requests",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/notifications",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/notifications",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/bookings",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/bookings",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/scan",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/scan",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/payments",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/payments",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/partner-payouts",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/partner-payouts",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/bank-verification",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/bank-verification",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/operations",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/operations",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/channel-manager",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/channel-manager",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/products",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/products",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/orders",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/orders",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/users",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/users",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/careers",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/careers",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/careers/test-job/applications",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/careers/test-job/applications",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/careers/jobs/test-job/applications",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/careers/jobs/test-job/applications",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/account-deletion-requests",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/account-deletion-requests",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/cancellations",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/cancellations",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/policies",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/policies",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/revenue",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/revenue",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/support",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/support",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/reports",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/reports",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/audit-logs",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/audit-logs",
+      "bodyText": "",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/roles",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/roles",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "route": "/admin/settings",
+      "requiredRole": "admin",
+      "viewport": "390x844",
+      "status": "passed",
+      "finalUrl": "http://127.0.0.1:8081/admin/settings",
+      "bodyText": "Vrindavan Sarthi Admin Portal Admin Sign In Email Password Sign In",
+      "consoleErrors": [],
+      "pageErrors": []
+    }
+  ]
+}

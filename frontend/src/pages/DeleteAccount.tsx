@@ -147,7 +147,7 @@ const DeleteAccount = () => {
   };
 
   return (
-    <main className="min-h-screen bg-background px-4 py-10 sm:py-14">
+    <main className="phase4-document min-h-screen bg-background px-4 py-10 sm:py-14">
       <div className="mx-auto max-w-3xl space-y-6">
         <header>
           <p className="font-body text-xs font-bold uppercase tracking-[0.18em] text-brand-gold">Privacy controls</p>

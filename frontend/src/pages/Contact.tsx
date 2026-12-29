@@ -28,7 +28,7 @@ const Contact = () => {
   const whatsappLink = `https://wa.me/${COMPANY_PHONE_DIGITS}?text=${encodeURIComponent(`Hello ${COMPANY_NAME}, I need help with...`)}`;
 
   return (
-    <div className="pb-12">
+    <div className="phase4-document pb-12">
       <section className="section-cream py-4 lg:py-5">
         <div className="container mx-auto px-4">
           <SectionTitle label="Reach Out" title="Get In Touch" subtitle="We're here to help you plan your perfect Braj journey" />
@@ -106,27 +106,27 @@ const Contact = () => {
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Name</label>
-                      <input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="Your name" />
+                      <label htmlFor="contact-name" className="font-body text-sm font-medium text-foreground mb-1.5 block">Name</label>
+                      <input id="contact-name" name="name" autoComplete="name" type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="Your name" />
                     </div>
                     <div>
-                      <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Email</label>
-                      <input type="email" required value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="your@email.com" />
+                      <label htmlFor="contact-email" className="font-body text-sm font-medium text-foreground mb-1.5 block">Email</label>
+                      <input id="contact-email" name="email" autoComplete="email" type="email" required value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="your@email.com" />
                     </div>
                   </div>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Phone</label>
-                      <input type="tel" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="+91 XXXXX XXXXX" />
+                      <label htmlFor="contact-phone" className="font-body text-sm font-medium text-foreground mb-1.5 block">Phone</label>
+                      <input id="contact-phone" name="phone" autoComplete="tel" type="tel" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="+91 XXXXX XXXXX" />
                     </div>
                     <div>
-                      <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Subject</label>
-                      <input type="text" required value={formData.subject} onChange={(e) => setFormData({ ...formData, subject: e.target.value })} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="How can we help?" />
+                      <label htmlFor="contact-subject" className="font-body text-sm font-medium text-foreground mb-1.5 block">Subject</label>
+                      <input id="contact-subject" name="subject" type="text" required value={formData.subject} onChange={(e) => setFormData({ ...formData, subject: e.target.value })} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" placeholder="How can we help?" />
                     </div>
                   </div>
                   <div>
-                    <label className="font-body text-sm font-medium text-foreground mb-1.5 block">Message</label>
-                    <textarea required rows={5} value={formData.message} onChange={(e) => setFormData({ ...formData, message: e.target.value })} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50 resize-none" placeholder="Tell us about your requirements..." />
+                    <label htmlFor="contact-message" className="font-body text-sm font-medium text-foreground mb-1.5 block">Message</label>
+                    <textarea id="contact-message" name="message" required rows={5} value={formData.message} onChange={(e) => setFormData({ ...formData, message: e.target.value })} className="w-full px-4 py-3 rounded-lg border border-border bg-card font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50 resize-none" placeholder="Tell us about your requirements..." />
                   </div>
                   <button type="submit" disabled={isSubmitting} className="btn-emerald px-8 py-3.5 rounded-xl flex items-center gap-2 w-full justify-center disabled:opacity-60">
                     <Send size={18} />

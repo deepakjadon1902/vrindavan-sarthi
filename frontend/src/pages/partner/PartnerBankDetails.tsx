@@ -62,7 +62,7 @@ const PartnerBankDetails = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="partner-screen space-y-6 max-w-4xl">
       <div>
         <h2 className="font-heading text-xl font-bold text-foreground">Bank Details</h2>
         <p className="font-body text-xs text-muted-foreground">Used by admin for partner payout settlements.</p>

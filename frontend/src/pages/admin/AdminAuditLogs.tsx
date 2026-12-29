@@ -112,6 +112,8 @@ const AdminAuditLogs = () => {
             onClick={() => void fetchAuditLogs()}
             disabled={loading}
             className="p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg border border-border transition-colors ml-1"
+            title="Refresh audit logs"
+            aria-label="Refresh audit logs"
           >
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
           </button>

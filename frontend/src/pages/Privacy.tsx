@@ -5,10 +5,10 @@ const Privacy = () => {
   const sections = settings.privacyPolicy.split(/\n\n+/).filter(Boolean);
 
   return (
-    <div className="py-8 min-h-screen bg-background">
+    <div className="phase4-document py-8 min-h-screen bg-background">
       <div className="container mx-auto px-4 max-w-4xl">
         <h1 className="font-heading text-4xl font-bold text-foreground mb-5">Privacy Policy</h1>
-        <div className="bg-card rounded-xl border border-border p-8 space-y-6 font-body text-sm text-muted-foreground leading-relaxed">
+        <div className="phase4-prose bg-card rounded-xl border border-border p-5 sm:p-8 space-y-6 font-body text-base text-muted-foreground leading-relaxed">
           {sections.map((section, i) => {
             const lines = section.split('\n');
             const title = lines[0];

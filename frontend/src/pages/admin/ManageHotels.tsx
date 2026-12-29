@@ -707,9 +707,9 @@ const ManageHotels = () => {
         </div>
       ) : (
         <>
-        <div className="bg-card rounded-xl border border-border overflow-hidden">
+        <div className="hidden overflow-hidden rounded-xl border border-border bg-card sm:block">
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full min-w-[760px]">
               <thead>
                 <tr className="border-b border-border bg-muted/50">
                   <th className="text-left px-4 py-3 font-body text-xs font-medium text-muted-foreground">Image</th>
@@ -818,6 +818,74 @@ const ManageHotels = () => {
               </tbody>
             </table>
           </div>
+        </div>
+        <div className="space-y-3 sm:hidden">
+          {pageItems.map((hotel) => {
+            const isInstant = hotel.instantBookingEnabled || hotel.bookingMode === 'instant';
+            return (
+              <article key={hotel._id} className="rounded-xl border border-border bg-card p-3 shadow-sm">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-muted">
+                    {hotel.image && hotel.image !== '/placeholder.svg' ? (
+                      <img src={hotel.image} alt={hotel.name} className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center">
+                        <ImageIcon size={18} className="text-muted-foreground" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="break-words font-heading text-sm font-semibold leading-snug text-foreground">{hotel.name}</h3>
+                    <p className="mt-1 line-clamp-2 break-words font-body text-xs leading-snug text-muted-foreground">
+                      {hotel.location || 'Location not provided'}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <span className="rounded-full bg-muted px-2 py-0.5 font-body text-[10px] font-medium text-muted-foreground">
+                        {getPropertyTypeLabel(hotel.propertyType)}
+                      </span>
+                      <span className="rounded-full bg-amber-500/10 px-2 py-0.5 font-body text-[10px] font-medium text-amber-700">
+                        {`★ ${hotel.rating}`}
+                      </span>
+                      <span className={`rounded-full px-2 py-0.5 font-body text-[10px] font-medium ${hotel.status === 'active' ? 'bg-brand-green/10 text-brand-green' : 'bg-muted text-muted-foreground'}`}>
+                        {hotel.status}
+                      </span>
+                      {hotel.propertyType !== 'dharamshala' && (
+                        <span className={`rounded-full px-2 py-0.5 font-body text-[10px] font-medium ${isInstant ? 'bg-emerald-500/10 text-emerald-600' : 'bg-blue-500/10 text-blue-600'}`}>
+                          {isInstant ? 'Instant' : 'Request'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 font-body text-[11px] text-muted-foreground">
+                  <span>Tax: <strong className="font-semibold text-foreground">{hotel.taxEnabled ? `${hotel.taxPercent ?? 12}%` : 'Free'}</strong></span>
+                  <span>Commission: <strong className="font-semibold text-foreground">{hotel.platform_commission_percentage ?? 0}%</strong></span>
+                </div>
+
+                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3">
+                  {deleteConfirm === hotel._id ? (
+                    <div className="col-span-3 flex items-center justify-end gap-4">
+                      <button onClick={() => handleDelete(hotel._id)} className="min-h-10 px-2 font-body text-xs font-semibold text-destructive hover:underline">Delete hotel</button>
+                      <button onClick={() => setDeleteConfirm(null)} className="min-h-10 px-2 font-body text-xs text-muted-foreground hover:underline">Cancel</button>
+                    </div>
+                  ) : (
+                    <>
+                      <button onClick={() => handlePrices(hotel)} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border border-border bg-white px-2 text-xs font-medium text-muted-foreground shadow-sm transition-colors hover:border-brand-gold/50 hover:bg-brand-gold/10 hover:text-brand-crimson" aria-label={`Add or edit prices for ${hotel.name}`}>
+                        <IndianRupee size={16} strokeWidth={2.4} /><span>Prices</span>
+                      </button>
+                      <button onClick={() => handleEdit(hotel)} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border border-border bg-white px-2 text-xs font-medium text-muted-foreground shadow-sm transition-colors hover:border-brand-gold/50 hover:bg-brand-gold/10 hover:text-brand-crimson" aria-label={`Edit ${hotel.name}`}>
+                        <Pencil size={16} strokeWidth={2.4} /><span>Edit</span>
+                      </button>
+                      <button onClick={() => setDeleteConfirm(hotel._id)} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border border-border bg-white px-2 text-xs font-medium text-muted-foreground shadow-sm transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive" aria-label={`Delete ${hotel.name}`}>
+                        <Trash2 size={16} strokeWidth={2.4} /><span>Delete</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
         <RecordPagination page={page} total={filtered.length} onPageChange={setPage} />
         </>

@@ -286,7 +286,7 @@ const PartnerAvailabilityCalendar = () => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="partner-screen space-y-5">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
         <div>
           <h2 className="font-heading text-xl font-bold text-foreground">Availability Calendar</h2>

@@ -20,6 +20,7 @@ const OptimizedImage = ({
   sizes = '100vw',
   pictureClassName,
   onError,
+  onLoad,
   fetchPriority,
   fetchpriority,
   ...props
@@ -47,6 +48,7 @@ const OptimizedImage = ({
           if (currentSrc !== fallbackSrc) setCurrentSrc(fallbackSrc);
           onError?.(event);
         }}
+        onLoad={onLoad}
       />
     </picture>
   );

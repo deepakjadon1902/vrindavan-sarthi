@@ -1,11 +1,11 @@
 import BookingReference from '@/components/shared/BookingReference';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useBookingStore } from '@/store/bookingStore';
-import { User, Camera, Save, X, Mail, Phone, MapPin, Calendar, Shield, CreditCard, ClipboardList, Edit3, Building2, FileText, Upload, Lock, KeyRound, Check, Download } from 'lucide-react';
+import { User, Camera, Save, X, Mail, Phone, MapPin, Calendar, Shield, CreditCard, ClipboardList, Edit3, Building2, FileText, Upload, Lock, KeyRound, Check, Download, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
-import { api, withAuth } from '@/lib/api';
+import { api, resolveBackendAssetUrl, withAuth } from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/apiError';
 import { formatBookingStatus } from '@/lib/bookingStatus';
 import type { PartnerDocumentUpload, User as AuthUser } from '@/types/auth.types';
@@ -53,7 +53,62 @@ const Profile = () => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSavingPassword, setIsSavingPassword] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const avatarUrl = user?.avatar ? resolveBackendAssetUrl(user.avatar) : '';
+  const [avatarImageFailed, setAvatarImageFailed] = useState(false);
   const { createOrUpdatePassword } = useAuthStore();
+
+  useEffect(() => {
+    setAvatarImageFailed(false);
+  }, [avatarUrl]);
+
+  const handleAvatarChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      toast.error('Please choose a PNG, JPEG, or WebP image.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast.error('Profile images must be smaller than 8 MB.');
+      return;
+    }
+
+    setIsUploadingAvatar(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Unable to read image'));
+        reader.onload = () => {
+          const image = new Image();
+          image.onerror = () => reject(new Error('Unable to decode image'));
+          image.onload = () => {
+            const max = 512;
+            const scale = Math.min(1, max / Math.max(image.width, image.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.width * scale));
+            canvas.height = Math.max(1, Math.round(image.height * scale));
+            const context = canvas.getContext('2d');
+            if (!context) return reject(new Error('Image processing is unavailable'));
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.82));
+          };
+          image.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      });
+      const result = await updateProfile({ avatar: dataUrl });
+      if (!result.success) throw new Error(result.error || 'Profile picture update failed');
+      await refreshMe();
+      toast.success('Profile picture updated successfully');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Profile picture upload failed');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
 
   const downloadPartnerDocument = async (documentId?: string, fileName?: string) => {
     if (!token || !user?.id || !documentId) return toast.error('This document is missing its secure reference.');
@@ -203,24 +258,32 @@ const Profile = () => {
   const memberSince = new Date(user.createdAt).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
   return (
-    <div className="min-h-screen bg-background pt-20 sm:pt-24 pb-8 px-4">
+    <div className="phase4-account pt-20 sm:pt-24 px-4">
         <div className="container mx-auto max-w-5xl">
           {/* Hero Banner */}
-          <div className="relative rounded-lg overflow-hidden mb-6 bg-gradient-to-r from-brand-crimson via-brand-crimson/80 to-brand-gold h-32 sm:h-40">
-            <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4wNSI+PHBhdGggZD0iTTM2IDM0djItSDI0di0yaDEyem0wLTR2Mkgy
-NHYtMmgxMnptMC00djJIMjR2LTJoMTJ6Ii8+PC9nPjwvZz48L3N2Zz4=')] opacity-30" />
-            <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-background/60 to-transparent" />
+          <div className="relative mb-6 h-24 overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-muted)] sm:h-32">
+            <div className="absolute inset-0 bg-gradient-to-r from-[var(--color-primary-soft)] via-transparent to-[var(--color-accent-soft)] opacity-70" aria-hidden="true" />
           </div>
 
           {/* Profile Avatar - overlapping banner */}
-          <div className="relative -mt-16 mb-4 px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-end gap-4">
+          <div className="relative -mt-14 mb-5 px-2 sm:px-6 flex flex-col sm:flex-row items-start sm:items-end gap-4">
             <div className="relative">
-              <div className="w-28 h-28 rounded-2xl bg-card border-4 border-background flex items-center justify-center overflow-hidden">
-                <span className="text-5xl font-brand text-brand-gold">{user.name.charAt(0)}</span>
+              <div className="w-24 h-24 rounded-2xl bg-card border-4 border-background flex items-center justify-center overflow-hidden shadow-sm sm:w-24 sm:h-24">
+                {avatarUrl && !avatarImageFailed ? (
+                  <img
+                    src={avatarUrl}
+                    alt={`${user.name} profile`}
+                    className="h-full w-full object-cover"
+                    onError={() => setAvatarImageFailed(true)}
+                  />
+                ) : (
+                  <span className="text-5xl font-brand text-brand-gold">{user.name.charAt(0)}</span>
+                )}
               </div>
-              <button className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-brand-crimson text-primary-foreground flex items-center justify-center hover:bg-brand-crimson/90 transition-colors">
-                <Camera size={14} />
+              <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={isUploadingAvatar} aria-label="Change profile picture" aria-busy={isUploadingAvatar} className="absolute -bottom-2 -right-2 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--color-primary)] text-primary-foreground transition-colors hover:bg-[var(--color-primary-hover)] disabled:opacity-60">
+                {isUploadingAvatar ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Camera size={18} aria-hidden="true" />}
               </button>
+              <input ref={avatarInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handleAvatarChange} className="sr-only" aria-label="Choose a profile picture" />
             </div>
             <div className="flex-1 min-w-0 pb-1">
               <h1 className="font-heading text-2xl sm:text-3xl font-bold text-foreground">{user.name}</h1>
@@ -245,28 +308,28 @@ NHYtMmgxMnptMC00djJIMjR2LTJoMTJ6Ii8+PC9nPjwvZz48L3N2Zz4=')] opacity-30" />
 
           {/* Stats Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-            <div className="bg-card rounded-xl border border-border p-4 text-center">
+            <div className="phase4-stat bg-card rounded-xl border border-border p-4 text-center">
               <div className="w-10 h-10 mx-auto rounded-lg bg-brand-crimson/10 flex items-center justify-center mb-2">
                 <ClipboardList size={18} className="text-brand-crimson" />
               </div>
               <p className="font-heading text-xl font-bold text-foreground">{totalBookings}</p>
               <p className="font-body text-xs text-muted-foreground">Total Bookings</p>
             </div>
-            <div className="bg-card rounded-xl border border-border p-4 text-center">
+            <div className="phase4-stat bg-card rounded-xl border border-border p-4 text-center">
               <div className="w-10 h-10 mx-auto rounded-lg bg-brand-green/10 flex items-center justify-center mb-2">
                 <Shield size={18} className="text-brand-green" />
               </div>
               <p className="font-heading text-xl font-bold text-foreground">{activeBookings}</p>
               <p className="font-body text-xs text-muted-foreground">Active Bookings</p>
             </div>
-            <div className="bg-card rounded-xl border border-border p-4 text-center">
+            <div className="phase4-stat bg-card rounded-xl border border-border p-4 text-center">
               <div className="w-10 h-10 mx-auto rounded-lg bg-brand-gold/10 flex items-center justify-center mb-2">
                 <CreditCard size={18} className="text-brand-gold" />
               </div>
               <p className="font-heading text-xl font-bold text-foreground">₹{totalSpent.toLocaleString('en-IN')}</p>
               <p className="font-body text-xs text-muted-foreground">Total Spent</p>
             </div>
-            <div className="bg-card rounded-xl border border-border p-4 text-center">
+            <div className="phase4-stat bg-card rounded-xl border border-border p-4 text-center">
               <div className="w-10 h-10 mx-auto rounded-lg bg-brand-saffron/10 flex items-center justify-center mb-2">
                 <Calendar size={18} className="text-brand-saffron" />
               </div>
@@ -277,7 +340,7 @@ NHYtMmgxMnptMC00djJIMjR2LTJoMTJ6Ii8+PC9nPjwvZz48L3N2Zz4=')] opacity-30" />
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             {/* Personal Info */}
-            <div className="lg:col-span-2 bg-card rounded-lg border border-border p-4 sm:p-5">
+            <div className="phase4-surface lg:col-span-2 bg-card rounded-lg border border-border p-4 sm:p-5">
               <h3 className="font-heading text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
                 <User size={18} className="text-brand-crimson" /> Personal Information
               </h3>
@@ -572,7 +635,7 @@ NHYtMmgxMnptMC00djJIMjR2LTJoMTJ6Ii8+PC9nPjwvZz48L3N2Zz4=')] opacity-30" />
 
             {/* Quick Links Sidebar */}
             <div className="space-y-6">
-              <div className="bg-card rounded-2xl border border-border p-6">
+              <div className="phase4-surface bg-card rounded-2xl border border-border p-6">
                 <h3 className="font-heading text-lg font-semibold text-foreground mb-4">Quick Links</h3>
                 <div className="space-y-2">
                   <Link to="/bookings" className="flex items-center gap-3 p-3 rounded-xl hover:bg-muted transition-colors group">
@@ -616,7 +679,7 @@ NHYtMmgxMnptMC00djJIMjR2LTJoMTJ6Ii8+PC9nPjwvZz48L3N2Zz4=')] opacity-30" />
 
               {/* Recent Bookings */}
               {bookings.length > 0 && (
-                <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-6">
+                <div className="phase4-surface min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-6">
                   <h3 className="font-heading text-base font-semibold text-foreground mb-4">Recent Bookings</h3>
                   <div className="space-y-3">
                     {bookings.slice(0, 3).map((b) => (

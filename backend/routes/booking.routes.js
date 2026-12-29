@@ -85,6 +85,12 @@ const {
 const router = express.Router();
 
 const BOOKABLE_ROOM_STATUSES = ['active', 'available'];
+const PARTNER_NON_ACTIONABLE_BOOKING_STATUSES = ['pending', 'awaiting_customer_payment', 'expired', 'failed', 'cancelled'];
+const isPartnerActionableBooking = (booking) => {
+  const status = String(booking?.bookingStatus || '');
+  return !PARTNER_NON_ACTIONABLE_BOOKING_STATUSES.includes(status)
+    || (String(booking?.propertyType || '').toLowerCase() === 'dharamshala' && status === 'pending_property_confirmation');
+};
 const propertyTermsSectionKeys = [
   'generalTerms',
   'checkInRequirements',
@@ -237,7 +243,7 @@ const bookingDetailFields = [
   'base_amount hotel_gst_amount convenience_fee customer_total advance_paid balance_at_property commission_rate commission_amount payment_gateway_fee gross_for_hotel hotel_net_payout payout_status hotel_gstin hotel_invoice_number',
   'platformCommissionPercent platformCommissionAmount grossForHotel paymentGatewayFeeAmount partnerNetPayout',
   'paymentMethod paymentStatus bookingStatus verificationStage partnerPaymentVerified adminPaymentVerified upiTransactionId paymentProvider razorpayOrderId razorpayPaymentId razorpayStatus paidAt additionalInfo',
-  'paymentHoldExpiresAt confirmedAt checkedInAt checkedOutAt checkedInByPartnerId checkedInByPartnerName guestDigitalSignature paymentFailedAt expiredAt inventoryReleasedAt statusHistory',
+  'paymentHoldExpiresAt confirmedAt checkedInAt checkedOutAt checkedInByPartnerId checkedInByPartnerName guestDigitalSignature paymentFailedAt expiredAt inventoryReleasedAt statusHistory pricingSnapshot paymentOrderHistory',
   'acceptedPropertyTerms cancellationPolicySnapshot dharamshalaFeeSnapshot cancellationResponsibility cancellationExplanation cancellationFaultOverrideReason refundProviderReference',
   'isWaitlisted waitlistAssignedAt cancellationRequested cancellationReason cancellationRequestedAt cancellationReviewedByAdmin cancelledByRole cancelledByName cancelledAt cancellationDetails cancellationDeductionPercent cancellationDeductionAmount refundableAmount refundId refundAmount refundStatus refundRequestedAt refundProcessedAt refundFailureReason refundReconciliationState createdAt',
 ].join(' ');
@@ -448,11 +454,25 @@ router.post('/room-type', optionalProtect, async (req, res) => {
 
     const hotel = await Hotel.findById(hotelId).lean();
     if (!hotel) return res.status(404).json({ success: false, message: 'Hotel not found' });
-    if (hotel.approvalStatus !== 'approved') {
+    if (hotel.approvalStatus !== 'approved' || hotel.status !== 'active') {
       return res.status(403).json({
         success: false,
-        message: 'This property is not approved for accepting reservations.',
+        message: 'This property is not live for accepting reservations.',
       });
+    }
+    if (hotel.partnerId) {
+      const partner = await User.findOne({
+        _id: hotel.partnerId,
+        role: 'partner',
+        partnerStatus: 'approved',
+        isSuspended: { $ne: true },
+      }).select('_id').lean();
+      if (!partner) {
+        return res.status(403).json({
+          success: false,
+          message: 'This property is temporarily unavailable while partner verification is being updated.',
+        });
+      }
     }
 
     const roomType = await RoomType.findOne({ _id: roomTypeId, hotelId: hotel._id, status: 'active' }).lean();
@@ -478,6 +498,18 @@ router.post('/room-type', optionalProtect, async (req, res) => {
       bookingDates: { checkIn, checkOut, createdAt: new Date() },
     });
     const customerUser = bookingCustomer.user;
+    const idempotencyKey = String(req.get('Idempotency-Key') || req.body?.idempotencyKey || '').trim().slice(0, 128);
+    if (idempotencyKey && !bookingCustomer.isGuestBooking) {
+      const existing = await Booking.findOne({ userId: customerUser._id, idempotencyKey });
+      if (existing) {
+        return res.json({
+          success: true,
+          data: withGuestAccessToken(sanitizeCustomerBooking(existing), ''),
+          idempotent: true,
+          message: 'Existing booking attempt restored.',
+        });
+      }
+    }
     const acceptedTermsSnapshot = getActivePropertyTermsSnapshot(hotel, customerUser._id);
     if (acceptedTermsSnapshot) {
       const accepted = Boolean(req.body?.propertyTermsAccepted);
@@ -602,7 +634,37 @@ router.post('/room-type', optionalProtect, async (req, res) => {
     const money = quoteResult.money;
     const ratePlan = quoteResult.ratePlan;
     const quote = quoteResult.quote;
+    const requestedQuoteId = String(req.body?.quoteId || '').trim();
+    if (requestedQuoteId && requestedQuoteId !== quote.quoteId) {
+      return res.status(409).json({
+        success: false,
+        code: 'QUOTE_CHANGED_REVIEW_REQUIRED',
+        message: 'The room price changed. Please review the updated quote before continuing.',
+      });
+    }
     const { baseAmount, taxPercent, taxAmount } = money;
+    const pricingSnapshot = {
+      quoteId: quote.quoteId,
+      quotedAt: quote.quotedAt,
+      quoteExpiresAt: quote.quoteExpiresAt,
+      currency: quote.currency || 'INR',
+      ratePlanId: ratePlan._id,
+      ratePlanName: ratePlan.name,
+      ratePlanCode: ratePlan.code,
+      nights: quote.nights,
+      roomQuantity: quote.roomQuantity,
+      baseAmount: money.baseAmount,
+      taxPercent: money.taxPercent,
+      taxAmount: money.taxAmount,
+      checkoutSubtotal: money.checkoutSubtotal,
+      convenienceFeePercent: money.convenienceFeePercent,
+      convenienceFeeAmount: money.convenienceFeeAmount,
+      totalAmount: money.totalAmount,
+      payableAmount: money.advanceAmount,
+      balanceAmount: money.balanceAmount,
+      paymentOption: money.paymentOption,
+      nightlyBreakdown: quote.nightlyBreakdown,
+    };
 
     const units = await RoomUnit.find({ roomTypeId: roomType._id, status: { $in: BOOKABLE_ROOM_STATUSES } }).sort({ number: 1 }).lean();
     if (!units.length) return res.status(409).json({ success: false, message: 'No rooms available for selected dates' });
@@ -686,11 +748,13 @@ router.post('/room-type', optionalProtect, async (req, res) => {
       bookingStatus: 'pending',
       paymentStatus: 'pending',
       paymentHoldExpiresAt: getPaymentHoldExpiresAt(),
+      pricingSnapshot,
       verificationStage: hotel.partnerId ? 'pending_partner' : 'pending_admin',
       partnerPaymentVerified: false,
       adminPaymentVerified: false,
       upiTransactionId,
       paymentProvider,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
       bookingSource: bookingCustomer.isGuestBooking ? 'guest_web' : 'web',
       additionalInfo: String(req.body?.additionalInfo || '').trim() || undefined,
       acceptedPropertyTerms: acceptedTermsSnapshot || undefined,
@@ -794,11 +858,13 @@ router.post('/room-type', optionalProtect, async (req, res) => {
         bookingStatus: 'pending',
         paymentStatus: 'pending',
         paymentHoldExpiresAt: getPaymentHoldExpiresAt(),
+        pricingSnapshot,
         verificationStage: hotel.partnerId ? 'pending_partner' : 'pending_admin',
         partnerPaymentVerified: false,
         adminPaymentVerified: false,
         upiTransactionId,
         paymentProvider,
+        ...(idempotencyKey ? { idempotencyKey } : {}),
         bookingSource: bookingCustomer.isGuestBooking ? 'guest_web' : 'web',
         additionalInfo: String(req.body?.additionalInfo || '').trim() || undefined,
         acceptedPropertyTerms: acceptedTermsSnapshot || undefined,
@@ -967,12 +1033,11 @@ router.get('/partner', protect, authorize('partner'), async (req, res) => {
 
     const bookings = await Booking.find({ partnerId: req.user._id })
       .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
       .select(
         withImages ? bookingDetailFields : bookingDetailFields.replace('itemImage ', '')
       )
       .lean();
+    bookings.splice(0, bookings.length, ...bookings.filter(isPartnerActionableBooking).slice(skip, skip + limit));
 
     if (!withImages) {
       for (const b of bookings) b.itemImage = '/placeholder.svg';

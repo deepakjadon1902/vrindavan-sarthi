@@ -97,7 +97,7 @@ const PartnerCommunications = () => {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="partner-screen space-y-6">
       <div>
         <h2 className="font-heading text-xl font-bold text-foreground">Notices & Notifications</h2>
         <p className="font-body text-xs text-muted-foreground">Admin policies, guidelines, news, and system alerts.</p>

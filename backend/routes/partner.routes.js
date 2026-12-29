@@ -12,10 +12,19 @@ const { logAdminAction } = require('../utils/adminAuditLogger');
 const { normalizeImageFields } = require('../utils/imageFields');
 const { rejectInvalidObjectId } = require('../utils/security');
 const { calculatePartnerOnboardingStatus } = require('../utils/partnerOnboarding');
+const { syncPartnerAccountStatus } = require('../utils/partnerApproval');
 const { serializePartnerAdminEntry } = require('../utils/userSerialization');
 const { normalizeBankDetails, bankVerificationStatus, canSettleToBank, isPartnerOwner, serializeBankDetails, serializePayoutSettlement } = require('../utils/partnerBankSecurity');
 const router = express.Router();
 const PROPERTY_TYPES = ['hotel', 'dharamshala', 'home_stay', 'guest_house'];
+const PARTNER_NON_ACTIONABLE_BOOKING_STATUSES = ['pending', 'awaiting_customer_payment', 'expired', 'failed', 'cancelled'];
+const partnerActionableBookingFilter = (partnerId) => ({
+  partnerId,
+  $or: [
+    { bookingStatus: { $nin: PARTNER_NON_ACTIONABLE_BOOKING_STATUSES } },
+    { propertyType: 'dharamshala', bookingStatus: 'pending_property_confirmation' },
+  ],
+});
 const parsePageValue = (value, fallback, max) => {
   const parsed = Number.parseInt(String(value ?? ''), 10);
   return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, max) : fallback;
@@ -419,8 +428,13 @@ router.get('/onboarding-status', protect, async (req, res) => {
 });
 
 // Partner: Server-side validation gate to submit property for admin review
-router.post('/submit-property', protect, authorize('partner'), async (req, res) => {
+// Submission is an onboarding action. Pending partners may submit a complete
+// listing for review, but they never receive operational access from doing so.
+router.post('/submit-property', protect, async (req, res) => {
   try {
+    if (req.user.role !== 'partner') {
+      return res.status(403).json({ success: false, message: 'Partner account required' });
+    }
     const hotelId = req.body?.hotelId || null;
     const status = await calculatePartnerOnboardingStatus(req.user._id, hotelId);
     if (!status.hotel) {
@@ -447,6 +461,7 @@ router.post('/submit-property', protect, authorize('partner'), async (req, res) 
       },
       { new: true }
     );
+    await syncPartnerAccountStatus(req.user._id, hotel.approvalStatus);
     await PartnerNotification.create({
       title: 'Property Listing Submitted for Verification',
       message: `Your property "${hotel.name}" has been successfully submitted for administrative verification. Our team will review the details.`,
@@ -487,6 +502,7 @@ router.put('/properties/:id/correction-request', protect, authorize('admin'), as
     await hotel.save();
 
     if (hotel.partnerId) {
+      await syncPartnerAccountStatus(hotel.partnerId, hotel.approvalStatus);
       await PartnerNotification.create({
         title: 'Action Required: Listing Correction Requested',
         message: `Admin review has requested corrections for "${hotel.name}": ${reason}`,
@@ -720,7 +736,7 @@ router.get('/dashboard-summary', protect, authorize('partner'), async (req, res)
     const rejectedProperties = hotels.filter((h) => h.approvalStatus === 'rejected').length;
 
     // 2. Bookings
-    const bookings = await Booking.find({ partnerId }).sort({ createdAt: -1 }).lean();
+    const bookings = await Booking.find(partnerActionableBookingFilter(partnerId)).sort({ createdAt: -1 }).lean();
     const totalBookings = bookings.length;
 
     const now = new Date();
@@ -1045,6 +1061,7 @@ router.put('/hotels/:id/status', protect, authorizeAdminExplicit('manage_propert
     if (typeof platformFeeEnabled !== 'undefined') update.dharamshalaPlatformFeeEnabled = platformFeeEnabled;
     if (Number.isFinite(platformFee) && platformFee >= 0) update.dharamshalaServiceFee = Math.min(100000, Math.round(platformFee));
     const hotel = await Hotel.findByIdAndUpdate(req.params.id, update, { new: true });
+    if (hotel?.partnerId) await syncPartnerAccountStatus(hotel.partnerId, approvalStatus);
     res.json({ success: true, data: hotel });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
@@ -1057,6 +1074,7 @@ router.put('/cabs/:id/status', protect, authorizeAdminExplicit('manage_propertie
     if (approvalStatus === 'approved') update.status = 'available';
     if (approvalStatus === 'rejected' || approvalStatus === 'correction_required') update.status = 'inactive';
     const cab = await Cab.findByIdAndUpdate(req.params.id, update, { new: true });
+    if (cab?.partnerId) await syncPartnerAccountStatus(cab.partnerId, approvalStatus);
     res.json({ success: true, data: cab });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });

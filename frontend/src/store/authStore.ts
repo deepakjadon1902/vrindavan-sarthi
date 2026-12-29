@@ -65,6 +65,7 @@ const mapUser = (u: unknown): User => {
   const partnerStatus = getString(obj, 'partnerStatus');
   const normalizedPartnerStatus =
     partnerStatus === 'pending' || partnerStatus === 'approved' || partnerStatus === 'rejected'
+      || partnerStatus === 'correction_required'
       ? partnerStatus
       : undefined;
 
@@ -131,10 +132,10 @@ const createAuthState: StateCreator<AuthState> = (set, get) => {
     set({ token, user, isAuthenticated: true, isLoading: false });
     return !isAndroid || get().user === user && get().token === token;
   };
-  const persistProfile = (user: User, token: string, current: () => boolean) => {
+  const persistProfile = async (user: User, token: string, current: () => boolean) => {
     if (isAndroid) {
-      // A profile cache update cannot activate a session for restoration.
-      void androidAuthStorage.updateUser({ user, token }, current).catch(() => undefined);
+      // Wait for the profile cache update so an app close/restart cannot lose a saved avatar.
+      await androidAuthStorage.updateUser({ user, token }, current);
     }
   };
 
@@ -216,7 +217,7 @@ const createAuthState: StateCreator<AuthState> = (set, get) => {
             return;
           }
           set({ user, isAuthenticated: true });
-          persistProfile(user, token, () => current() && get().user === user);
+          await persistProfile(user, token, () => current() && get().user === user);
         } catch (error) {
           if (!current()) return;
           if (!isAndroid ||
@@ -272,7 +273,7 @@ const createAuthState: StateCreator<AuthState> = (set, get) => {
               user: state.user ? { ...state.user, hasPassword: true } : null,
             }));
             const user = get().user;
-            if (user) persistProfile(user, token, () => isCurrent(revision) && get().user === user && get().token === token);
+            if (user) await persistProfile(user, token, () => isCurrent(revision) && get().user === user && get().token === token);
             return { success: true, message: res.data?.message };
           }
           return { success: false, error: res.data?.message || 'Failed to update password' };
@@ -320,7 +321,7 @@ const createAuthState: StateCreator<AuthState> = (set, get) => {
           const user = mapUser(res.data?.user);
           if (isAndroid && !current()) return changedSession;
           set({ user });
-          persistProfile(user, token, () => current() && get().user === user);
+          await persistProfile(user, token, () => current() && get().user === user);
           return { success: true };
         } catch (err: unknown) {
           return { success: false, error: getApiErrorMessage(err, 'Update failed') };
@@ -337,7 +338,7 @@ const createAuthState: StateCreator<AuthState> = (set, get) => {
           const user = mapUser(res.data?.user);
           if (isAndroid && !current()) return changedSession;
           set({ user });
-          persistProfile(user, token, () => current() && get().user === user);
+          await persistProfile(user, token, () => current() && get().user === user);
           return { success: true };
         } catch (err: unknown) {
           return { success: false, error: getApiErrorMessage(err, 'Document upload failed') };

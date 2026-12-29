@@ -330,7 +330,7 @@ const PartnerBookings = () => {
   };
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="partner-screen partner-bookings space-y-4 sm:space-y-6">
       {/* ── Search & Filters Bar ── */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">

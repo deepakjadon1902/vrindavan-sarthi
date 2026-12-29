@@ -27,6 +27,8 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import ListingCard from '@/components/shared/ListingCard';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import LocationDiscoverySection from '@/components/discovery/LocationDiscoverySection';
 import OptimizedImage from '@/components/shared/OptimizedImage';
 import { useProductStore } from '@/store/productStore';
@@ -420,9 +422,9 @@ const Home = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white text-slate-900">
+    <div className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-primary)]">
       {/* ===== HERO SECTION (CINEMATIC BRAJ DESTINATION WITH AIRBNB-GRADE SEARCH) ===== */}
-      <section className="relative min-h-[580px] sm:min-h-[640px] flex items-center justify-center overflow-hidden pt-24 pb-16">
+      <section className="relative flex min-h-0 items-center justify-center overflow-hidden bg-[var(--green-800)] pb-8 pt-20 sm:min-h-[540px] sm:pb-16 sm:pt-24">
         {/* Background Image */}
         <OptimizedImage
           src={heroImg}
@@ -431,7 +433,6 @@ const Home = () => {
           width={1600}
           height={897}
           loading="eager"
-          fetchPriority="high"
           sizes="100vw"
         />
 
@@ -477,10 +478,10 @@ const Home = () => {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4 }}
-            className="mt-8 w-full max-w-4xl"
+            className="mt-6 flex w-full max-w-4xl flex-col sm:mt-8"
           >
             {/* Compact Single-Line Horizontal Category Selector */}
-            <div className="w-full max-w-full overflow-x-auto scrollbar-none mb-3 py-1">
+            <div className="order-2 mb-3 w-full max-w-full overflow-x-auto py-1 scrollbar-none sm:order-1">
               <div className="inline-flex items-center gap-2 sm:justify-center w-max min-w-full px-1">
                 {plannerServices.map((item) => {
                   const Icon = item.icon;
@@ -496,13 +497,13 @@ const Home = () => {
                           setPlannerService(item.key);
                         }
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full font-body text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all select-none shadow-xs ${
+                      className={`inline-flex min-h-12 items-center gap-1.5 rounded-[var(--radius-small)] px-3.5 font-body text-xs font-semibold whitespace-nowrap shrink-0 transition-all select-none shadow-xs sm:px-4 sm:text-sm ${
                         active
-                          ? 'bg-white text-slate-900 shadow-md font-bold ring-2 ring-amber-500/40'
-                          : 'bg-black/35 backdrop-blur-md text-white/90 hover:text-white hover:bg-black/50 border border-white/20'
+                          ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary)] shadow-md font-bold ring-2 ring-[var(--color-accent)]/40'
+                          : 'border border-white/20 bg-black/35 text-white/90 backdrop-blur-md hover:bg-black/50 hover:text-white'
                       }`}
                     >
-                      <Icon size={14} className={active ? 'text-amber-600 shrink-0' : 'text-amber-400 shrink-0'} />
+                      <Icon size={18} className={active ? 'text-[var(--color-primary)] shrink-0' : 'text-[var(--color-accent)] shrink-0'} />
                       <span className="whitespace-nowrap">{item.label}</span>
                     </button>
                   );
@@ -511,7 +512,7 @@ const Home = () => {
             </div>
 
             {/* Desktop Unified Pill Search Console */}
-            <div className="hidden sm:flex items-center bg-white rounded-full p-2 pl-6 shadow-[0_20px_50px_rgba(0,0,0,0.3)] border border-neutral-200/80 divide-x divide-neutral-200 text-left">
+            <div className="order-1 hidden items-center rounded-[var(--radius-dialog)] border border-[var(--color-border)] bg-white p-2 pl-6 text-left shadow-[0_20px_50px_rgba(0,0,0,0.24)] divide-x divide-[var(--color-border)] sm:flex sm:order-2">
               {/* Destination */}
               <div className="flex-1 pr-4">
                 <label className="block font-body text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -519,14 +520,15 @@ const Home = () => {
                 </label>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <MapPin size={15} className="text-amber-600 shrink-0" />
-                  <input
+                  <Input
+                    aria-label="Where in Braj"
                     value={plannerQuery}
                     onChange={(e) => setPlannerQuery(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') runPlannerSearch();
                     }}
                     placeholder="Vrindavan, Mathura, Govardhan..."
-                    className="w-full bg-transparent font-body text-sm font-semibold text-slate-900 placeholder:text-slate-400 outline-none"
+                    className="h-10 border-0 bg-transparent px-0 font-body text-sm font-semibold text-slate-900 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
@@ -536,14 +538,15 @@ const Home = () => {
                 <label className="block font-body text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Check in
                 </label>
-                <input
+                <Input
+                  aria-label="Check in"
                   type="date"
                   value={plannerCheckIn}
                   onChange={(e) => setPlannerCheckIn(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') runPlannerSearch();
                   }}
-                  className="bg-transparent font-body text-xs font-semibold text-slate-800 outline-none cursor-pointer mt-0.5"
+                  className="h-10 border-0 bg-transparent px-0 font-body text-xs font-semibold text-slate-800 shadow-none cursor-pointer"
                 />
               </div>
 
@@ -552,14 +555,15 @@ const Home = () => {
                 <label className="block font-body text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Check out
                 </label>
-                <input
+                <Input
+                  aria-label="Check out"
                   type="date"
                   value={plannerCheckOut}
                   onChange={(e) => setPlannerCheckOut(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') runPlannerSearch();
                   }}
-                  className="bg-transparent font-body text-xs font-semibold text-slate-800 outline-none cursor-pointer mt-0.5"
+                  className="h-10 border-0 bg-transparent px-0 font-body text-xs font-semibold text-slate-800 shadow-none cursor-pointer"
                 />
               </div>
 
@@ -569,20 +573,22 @@ const Home = () => {
                   Who
                 </label>
                 <div className="flex items-center gap-1 text-xs font-semibold text-slate-800 mt-0.5">
-                  <input
+                  <Input
+                    aria-label="Guests"
                     type="number"
                     min={1}
                     value={plannerGuests}
                     onChange={(e) => setPlannerGuests(Math.max(1, Number(e.target.value || 1)))}
-                    className="w-8 bg-transparent font-bold outline-none"
+                    className="h-10 min-h-0 w-10 border-0 bg-transparent px-0 font-bold shadow-none"
                   />
                   <span className="text-slate-400">guests,</span>
-                  <input
+                  <Input
+                    aria-label="Rooms"
                     type="number"
                     min={1}
                     value={plannerRooms}
                     onChange={(e) => setPlannerRooms(Math.max(1, Number(e.target.value || 1)))}
-                    className="w-8 bg-transparent font-bold outline-none"
+                    className="h-10 min-h-0 w-10 border-0 bg-transparent px-0 font-bold shadow-none"
                   />
                   <span className="text-slate-400">rms</span>
                 </div>
@@ -590,30 +596,31 @@ const Home = () => {
 
               {/* Search Action Button */}
               <div className="pl-2 pr-1">
-                <button
+                <Button
                   type="button"
                   onClick={runPlannerSearch}
-                  className="h-12 px-6 rounded-full bg-emerald-900 hover:bg-emerald-800 active:scale-95 text-white font-body text-sm font-bold flex items-center justify-center gap-2 shadow-md transition-all shrink-0"
+                  className="shrink-0 rounded-[var(--radius-button)] bg-[var(--color-primary)] px-6 text-sm text-white hover:bg-[var(--color-primary-hover)] active:scale-[0.98]"
                 >
                   <Search size={16} />
                   <span>Search</span>
-                </button>
+                </Button>
               </div>
             </div>
 
             {/* Mobile Search Card */}
-            <div className="sm:hidden bg-white rounded-2xl p-4 shadow-xl text-left space-y-3">
+            <div className="order-1 space-y-3 rounded-[var(--radius-dialog)] border border-[var(--color-border)] bg-white p-4 text-left shadow-[var(--shadow-elevated)] sm:order-2 sm:hidden">
               <div>
                 <label className="block font-body text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
                   Destination in Braj
                 </label>
                 <div className="flex items-center gap-2 rounded-xl border border-neutral-200 px-3 py-2">
                   <MapPin size={16} className="text-amber-600" />
-                  <input
+                  <Input
+                    aria-label="Destination in Braj"
                     value={plannerQuery}
                     onChange={(e) => setPlannerQuery(e.target.value)}
                     placeholder="Vrindavan, Mathura, Govardhan..."
-                    className="w-full bg-transparent font-body text-sm font-semibold outline-none text-slate-900"
+                    className="h-12 border-0 bg-transparent px-0 font-body text-sm font-semibold text-slate-900 shadow-none"
                   />
                 </div>
               </div>
@@ -623,38 +630,40 @@ const Home = () => {
                   <label className="block font-body text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
                     Check in
                   </label>
-                  <input
+                  <Input
+                    aria-label="Check in"
                     type="date"
                     value={plannerCheckIn}
                     onChange={(e) => setPlannerCheckIn(e.target.value)}
-                    className="w-full rounded-xl border border-neutral-200 px-3 py-2 font-body text-xs font-semibold text-slate-800 outline-none"
+                    className="h-12 w-full rounded-[var(--radius-input)] px-3 font-body text-xs font-semibold text-slate-800"
                   />
                 </div>
                 <div>
                   <label className="block font-body text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
                     Check out
                   </label>
-                  <input
+                  <Input
+                    aria-label="Check out"
                     type="date"
                     value={plannerCheckOut}
                     onChange={(e) => setPlannerCheckOut(e.target.value)}
-                    className="w-full rounded-xl border border-neutral-200 px-3 py-2 font-body text-xs font-semibold text-slate-800 outline-none"
+                    className="h-12 w-full rounded-[var(--radius-input)] px-3 font-body text-xs font-semibold text-slate-800"
                   />
                 </div>
               </div>
 
-              <button
+              <Button
                 type="button"
                 onClick={runPlannerSearch}
-                className="w-full rounded-xl bg-emerald-900 hover:bg-emerald-800 active:scale-98 py-3 font-body text-sm font-bold text-white flex items-center justify-center gap-2 shadow-md transition-all"
+                className="w-full rounded-[var(--radius-button)] bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)] active:scale-[0.98]"
               >
                 <Search size={16} />
                 <span>Search Braj Stays</span>
-              </button>
+              </Button>
             </div>
 
             {/* Subtle Inline Trust Strip (Single Row, Zero Clunky White Cards) */}
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-white/90 text-xs font-medium drop-shadow-sm">
+            <div className="order-3 mt-4 flex flex-wrap items-center justify-center gap-4 text-white/90 text-xs font-medium drop-shadow-sm sm:gap-6">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck size={14} className="text-amber-400" />
                 Verified Temple Stays
@@ -679,36 +688,8 @@ const Home = () => {
         </div>
       </section>
 
-      {/* ===== AIRBNB-GRADE HORIZONTAL CATEGORY NAVIGATION BAR ===== */}
-      <section className="sticky top-16 sm:top-20 z-20 border-b border-neutral-200/80 bg-white/95 backdrop-blur-md shadow-[0_2px_10px_rgba(15,23,42,0.03)] py-2.5 overflow-x-hidden">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-0.5 w-full max-w-full">
-            {plannerServices.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.key}
-                  to={item.path}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-body text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 border border-neutral-200 bg-neutral-50/90 text-slate-800 hover:border-slate-900 hover:bg-white hover:text-slate-900 transition-all shadow-2xs"
-                >
-                  <Icon size={14} className="text-amber-600 shrink-0" />
-                  <span className="whitespace-nowrap">{item.label}</span>
-                </Link>
-              );
-            })}
-            <Link
-              to="/rooms"
-              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-body text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 border border-neutral-200 bg-neutral-50/90 text-slate-800 hover:border-slate-900 hover:bg-white hover:text-slate-900 transition-all shadow-2xs"
-            >
-              <BedDouble size={14} className="text-amber-600 shrink-0" />
-              <span className="whitespace-nowrap">Rooms</span>
-            </Link>
-          </div>
-        </div>
-      </section>
-
       {/* ===== 2. DESTINATION SHORTCUTS (EXPLORE SACRED BRAJ) ===== */}
-      <section className="py-12 border-b border-neutral-100 bg-[#fdfcf9]">
+      <section className="border-b border-[var(--color-border)] bg-[var(--color-surface-muted)] py-10 sm:py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex items-end justify-between mb-6">
             <div>
@@ -754,7 +735,7 @@ const Home = () => {
       </section>
 
       {/* ===== 3. LOCATION-WISE STAYS & ASHRAMS ===== */}
-      <section className="py-10 sm:py-14 border-b border-neutral-100 bg-white">
+      <section className="border-b border-[var(--color-border)] bg-white py-10 sm:py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-6">
             <div>
@@ -846,7 +827,7 @@ const Home = () => {
       </section>
 
       {/* ===== 4. AVAILABLE ROOM TYPES (COMPACT MOBILE SWIPE & DESKTOP GRID) ===== */}
-      <section className="py-7 sm:py-14 bg-[#faf8f5] border-t border-neutral-200/60">
+      <section className="border-t border-[var(--color-border)] bg-[var(--color-background)] py-7 sm:py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-4 sm:mb-6">
             <div>
@@ -997,7 +978,7 @@ const Home = () => {
           {cabsLoading && cabs.length === 0 ? (
             <SectionSkeletonGrid count={4} />
           ) : cabs.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 md:gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
               {cabs.map((cab) => (
                 <ListingCard
                   key={cab._id}
@@ -1034,7 +1015,7 @@ const Home = () => {
       </section>
 
       {/* ===== 6. GUIDED DARSHAN & PARIKRAMA YATRAS ===== */}
-      <section className="py-12 sm:py-16 bg-[#faf8f5] border-t border-neutral-200/60">
+      <section className="border-t border-[var(--color-border)] bg-[var(--color-background)] py-12 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex items-end justify-between mb-8">
             <div>
@@ -1057,7 +1038,7 @@ const Home = () => {
           {toursLoading && tours.length === 0 ? (
             <SectionSkeletonGrid count={4} />
           ) : tours.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 md:gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
               {tours.map((tour) => (
                 <ListingCard
                   key={tour._id}
@@ -1130,7 +1111,7 @@ const Home = () => {
       </section>
 
       {/* ===== 8. GENUINE GUEST REVIEWS ===== */}
-      <section className="py-12 sm:py-16 bg-[#faf8f5] border-t border-neutral-200/60">
+      <section className="border-t border-[var(--color-border)] bg-[var(--color-background)] py-12 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
             <div>

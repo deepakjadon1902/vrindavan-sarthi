@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2026-12-28T15:14:10.179Z",
+  "environment": {
+    "browser": "Playwright Chromium headless",
+    "baseUrl": "http://localhost:8084",
+    "cache": "new browser context per route; Vite preview server serving the production dist build",
+    "network": "local production preview; third-party resources not treated as field data"
+  },
+  "samples": [
+    {
+      "route": "/",
+      "wallClockMs": 1427,
+      "domContentLoadedMs": 443,
+      "loadEventMs": 444,
+      "responseEndMs": 39,
+      "lcpMs": null,
+      "cls": 0,
+      "resourceCount": 25
+    },
+    {
+      "route": "/hotels",
+      "wallClockMs": 980,
+      "domContentLoadedMs": 273,
+      "loadEventMs": 274,
+      "responseEndMs": 9,
+      "lcpMs": null,
+      "cls": 0,
+      "resourceCount": 19
+    },
+    {
+      "route": "/login",
+      "wallClockMs": 854,
+      "domContentLoadedMs": 312,
+      "loadEventMs": 313,
+      "responseEndMs": 9,
+      "lcpMs": null,
+      "cls": 0,
+      "resourceCount": 16
+    }
+  ],
+  "notes": [
+    "Laboratory browser timings only; not real-user Core Web Vitals.",
+    "TBT and INP were not measured by this sample.",
+    "Android WebView and physical-device performance were not measured."
+  ]
+}

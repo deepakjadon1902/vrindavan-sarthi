@@ -12,11 +12,16 @@ const { linkCustomerGuestBookings, isValidEmail } = require('../utils/guestBooki
 const { protect } = require('../middleware/auth');
 const { normalizePartnerDocuments } = require('../utils/partnerDocumentStorage');
 const { serializeSelfUser } = require('../utils/userSerialization');
+const { normalizeImageFields } = require('../utils/imageFields');
 const { createStatusToken, getStatusTokenExpiry, hashStatusToken } = require('../utils/accountDeletionWorkflow');
 const router = express.Router();
 
 const generateToken = (id) => jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRE });
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
+const normalizeGooglePicture = (value) => {
+  const picture = typeof value === 'string' ? value.trim() : '';
+  return /^https?:\/\//i.test(picture) ? picture : '';
+};
 
 const splitOrigins = (value) =>
   String(value || '')
@@ -586,12 +591,13 @@ router.get('/google/callback', async (req, res, next) => {
     }
 
     const normalizedEmail = normalizeEmail(info.email);
+    const googlePicture = normalizeGooglePicture(info.picture);
     let user = await User.findOne({ email: normalizedEmail });
     if (!user) {
       user = await User.create({
         name: info.name || info.email,
         email: normalizedEmail,
-        avatar: info.picture,
+        avatar: googlePicture || undefined,
         googleId: info.sub,
         authProvider: 'google',
         role: 'user',
@@ -599,7 +605,7 @@ router.get('/google/callback', async (req, res, next) => {
     } else {
       let changed = false;
       if (!user.googleId) { user.googleId = info.sub; changed = true; }
-      if (!user.avatar && info.picture) { user.avatar = info.picture; changed = true; }
+      if (!user.avatar && googlePicture) { user.avatar = googlePicture; changed = true; }
       if (user.authProvider !== 'google') { user.authProvider = 'google'; changed = true; }
       if (changed) await user.save();
     }
@@ -1156,6 +1162,19 @@ router.put('/me', protect, async (req, res) => {
     for (const key of allowed) {
       if (typeof req.body?.[key] !== 'undefined') body[key] = req.body[key];
     }
+    const profileImageFields = ['avatar', 'profilePicture'];
+    for (const key of profileImageFields) {
+      if (typeof body[key] === 'undefined') continue;
+      const image = String(body[key] || '').trim();
+      if (image && !/^https?:\/\//i.test(image) && !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(image)) {
+        return res.status(400).json({ success: false, message: 'Profile picture must be a PNG, JPEG, or WebP image.' });
+      }
+      if (image.length > 2_000_000) {
+        return res.status(413).json({ success: false, message: 'Profile picture is too large after compression.' });
+      }
+      body[key] = image;
+    }
+    await normalizeImageFields(body, { folder: 'vrindavan-sarthi/avatars', single: profileImageFields, tags: ['avatar', 'profile'] });
     const partnerVerificationFields = [
       'businessName', 'gstNumber', 'businessType', 'businessAddress', 'businessPhone', 'businessEmail', 'businessDescription',
     ];

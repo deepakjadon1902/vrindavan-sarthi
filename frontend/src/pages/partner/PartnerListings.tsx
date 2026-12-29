@@ -104,7 +104,7 @@ const PartnerListings = () => {
   }, [viewItem]);
 
   return (
-    <div className="space-y-6">
+    <div className="partner-screen space-y-6">
       <div>
         <h2 className="font-heading text-xl font-bold text-foreground">All My Listings</h2>
         <p className="font-body text-xs text-muted-foreground">
@@ -125,7 +125,7 @@ const PartnerListings = () => {
           <button
             key={f}
             onClick={() => setFilter(f)}
-            className={`px-4 py-2 rounded-lg font-body text-sm capitalize transition-colors ${
+            className={`phase5-filter-button px-4 py-2 rounded-lg font-body text-sm capitalize transition-colors ${
               filter === f ? 'bg-brand-crimson text-primary-foreground' : 'bg-card border border-border hover:bg-muted'
             }`}
           >
@@ -154,7 +154,7 @@ const PartnerListings = () => {
                 <div className="flex items-center gap-2 flex-wrap">
                   {typeIcon(item.itemType)}
                   <p className="font-body text-sm font-medium text-foreground truncate">{getItemName(item)}</p>
-                  <span className={`font-body text-[10px] px-2 py-0.5 rounded-full ${statusBadge(item.approvalStatus)}`}>
+                  <span className={`inline-flex whitespace-nowrap font-body text-[10px] px-2 py-0.5 rounded-full ${statusBadge(item.approvalStatus)}`}>
                     {item.approvalStatus}
                   </span>
                 </div>
@@ -168,26 +168,29 @@ const PartnerListings = () => {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setViewItem(viewItem?.id === item.id && viewItem?.itemType === item.itemType ? null : item)}
-                  className="p-1.5 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                   title="View"
+                  aria-label={`View ${getItemName(item)}`}
                 >
-                  <Eye size={14} />
+                  <Eye size={18} />
                 </button>
                 {item.itemType === 'hotel' && (
                   <button
                     onClick={() => handlePrices(item)}
-                    className="p-1.5 rounded hover:bg-brand-gold/10 transition-colors text-muted-foreground hover:text-brand-gold"
+                    className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-brand-gold/10 transition-colors text-muted-foreground hover:text-brand-gold"
                     title="Add or edit prices"
+                    aria-label={`Add or edit prices for ${getItemName(item)}`}
                   >
-                    <IndianRupee size={14} />
+                    <IndianRupee size={18} />
                   </button>
                 )}
                 <button
                   onClick={() => handleEdit(item)}
-                  className="p-1.5 rounded hover:bg-brand-gold/10 transition-colors text-muted-foreground hover:text-brand-gold"
+                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-brand-gold/10 transition-colors text-muted-foreground hover:text-brand-gold"
                   title="Edit"
+                  aria-label={`Edit ${getItemName(item)}`}
                 >
-                  <Pencil size={14} />
+                  <Pencil size={18} />
                 </button>
                 {confirmDeleteId === item.id ? (
                   <div className="flex items-center gap-1">
@@ -201,10 +204,11 @@ const PartnerListings = () => {
                 ) : (
                   <button
                     onClick={() => setConfirmDeleteId(item.id)}
-                    className="p-1.5 rounded hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
+                    className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
                     title="Delete"
+                    aria-label={`Delete ${getItemName(item)}`}
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={18} />
                   </button>
                 )}
               </div>

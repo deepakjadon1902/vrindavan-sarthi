@@ -17,10 +17,11 @@ The integration suite does not use mocks or fakes for the critical room-night lo
 
 ## Test Database
 
-Use the dedicated Atlas test database:
+Use the dedicated Atlas test database accepted by the current test guard:
 
 ```text
-Database: vrindavan_sarthi_test
+Database: VrindavanSarthi
+Atlas host: cluster0.jtpto1v.mongodb.net
 Environment variable: PHASE_2_1_MONGO_URI
 ```
 
@@ -31,10 +32,18 @@ Do not use production MongoDB. Do not provide production credentials for this te
 The integration suite requires:
 
 ```bash
-PHASE_2_1_MONGO_URI=<Atlas URI for vrindavan_sarthi_test>
+PHASE_2_1_MONGO_URI=<Atlas URI for the approved cluster0.jtpto1v.mongodb.net/VrindavanSarthi database>
 ```
 
-There is no localhost fallback. The suite fails closed if `PHASE_2_1_MONGO_URI` is absent or if the URI does not target `vrindavan_sarthi_test`.
+The suite fails closed if `PHASE_2_1_MONGO_URI` is absent or if the URI does not target the approved Atlas host/database. A local fallback is available only when an isolated MongoDB daemon is explicitly bound to `127.0.0.1:27018` and all three values below are set in the test shell:
+
+```powershell
+$env:PHASE_2_1_MONGO_URI = 'mongodb://127.0.0.1:27018/VrindavanSarthi'
+$env:PHASE_2_1_ALLOW_LOCAL_MONGO = 'true'
+$env:PHASE_2_1_LOCAL_CONFIRMATION = 'VrindavanSarthi-local-isolated'
+```
+
+The local target must not use the application `MONGO_URI`, credentials, a remote hostname or a production process. It must be a disposable database owned by the test operator. No local fallback is implicit.
 
 Razorpay tests use local test-only secrets if none are supplied. They do not call a real payment transaction. The route-level Razorpay verification tests replace HTTPS calls with an in-process fake provider response.
 

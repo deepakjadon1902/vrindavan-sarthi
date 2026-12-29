@@ -1,0 +1,120 @@
+{
+  "generatedAt": "2026-12-29T05:15:17.207Z",
+  "mode": "Playwright browser viewport simulation",
+  "results": [
+    {
+      "route": "/",
+      "role": "guest",
+      "viewport": "390x844",
+      "file": "customer-mobile-home-390.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    },
+    {
+      "route": "/",
+      "role": "guest",
+      "viewport": "1440x900",
+      "file": "customer-desktop-home-1440.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    },
+    {
+      "route": "/hotels",
+      "role": "guest",
+      "viewport": "390x844",
+      "file": "customer-mobile-hotels-390.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    },
+    {
+      "route": "/hotels/test-hotel",
+      "role": "guest",
+      "viewport": "390x844",
+      "file": "customer-mobile-hotel-detail-390.png",
+      "pageErrors": [],
+      "harnessWarnings": [
+        "Failed to read the 'localStorage' property from 'Window': Access is denied for this document."
+      ]
+    },
+    {
+      "route": "/login",
+      "role": "guest",
+      "viewport": "390x844",
+      "file": "customer-mobile-login-390.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    },
+    {
+      "route": "/profile",
+      "role": "user",
+      "viewport": "390x844",
+      "file": "customer-mobile-profile-390.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    },
+    {
+      "route": "/bookings",
+      "role": "user",
+      "viewport": "390x844",
+      "file": "customer-mobile-bookings-390.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    },
+    {
+      "route": "/partner",
+      "role": "partner",
+      "viewport": "390x844",
+      "file": "partner-dashboard-mobile-390.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    },
+    {
+      "route": "/partner/hotels",
+      "role": "partner",
+      "viewport": "390x844",
+      "file": "partner-hotels-mobile-390.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    },
+    {
+      "route": "/partner/inventory",
+      "role": "partner",
+      "viewport": "390x844",
+      "file": "partner-inventory-mobile-390.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    },
+    {
+      "route": "/admin",
+      "role": "admin",
+      "viewport": "390x844",
+      "file": "admin-dashboard-mobile-390.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    },
+    {
+      "route": "/admin",
+      "role": "admin",
+      "viewport": "1440x900",
+      "file": "admin-dashboard-desktop-1440.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    },
+    {
+      "route": "/admin/hotels",
+      "role": "admin",
+      "viewport": "390x844",
+      "file": "admin-hotels-mobile-390.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    },
+    {
+      "route": "/admin/revenue",
+      "role": "admin",
+      "viewport": "1440x900",
+      "file": "admin-revenue-desktop-1440.png",
+      "pageErrors": [],
+      "harnessWarnings": []
+    }
+  ]
+}

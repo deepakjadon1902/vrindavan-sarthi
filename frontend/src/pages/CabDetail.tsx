@@ -216,7 +216,7 @@ const CabDetail = () => {
   };
 
   return (
-    <div className="braj-page pt-4 pb-24 lg:pb-10 min-h-screen">
+    <div className="braj-page pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-10 min-h-screen">
       <SEO title={`${cab.vehicleName} Cab Booking Across Braj`} description={cabDescription} image={allImages[0]} canonicalPath={`/cabs/${cab._id}`} jsonLd={cabJsonLd} />
       <div className="container mx-auto px-4 max-w-6xl">
         <button onClick={() => navigate(-1)} className="flex items-center gap-2 font-body text-sm text-muted-foreground hover:text-foreground mb-4 mt-0 transition-colors">
@@ -227,7 +227,7 @@ const CabDetail = () => {
           <div className="space-y-5">
             <ImageCarousel images={allImages} alt={cab.vehicleName} />
 
-            <div className="rounded-lg border border-border/80 bg-white p-5 shadow-[0_14px_34px_rgba(15,23,42,0.06)] sm:p-6">
+            <div className="premium-surface p-5 sm:p-6">
               <p className="font-body text-[11px] font-bold uppercase tracking-[0.18em] text-brand-crimson">Private cab</p>
               <div className="mt-2 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
@@ -241,7 +241,7 @@ const CabDetail = () => {
               </div>
             </div>
 
-            <div className="rounded-lg border border-border/80 bg-white p-5 shadow-[0_14px_34px_rgba(15,23,42,0.05)] sm:p-6">
+            <div className="premium-surface p-5 sm:p-6">
               <h3 className="font-display text-xl font-semibold text-foreground">Vehicle Details</h3>
               <div className="mt-4 grid gap-3 font-body text-sm sm:grid-cols-4">
                 <div className="border-l-2 border-brand-gold/60 pl-3"><p className="text-xs text-muted-foreground">Type</p><p className="mt-1 font-semibold">{cab.vehicleType}</p></div>
@@ -252,7 +252,7 @@ const CabDetail = () => {
             </div>
 
             {cab.routes?.length > 0 && (
-              <div className="rounded-lg border border-border/80 bg-white p-5 shadow-[0_14px_34px_rgba(15,23,42,0.05)] sm:p-6">
+              <div className="premium-surface p-5 sm:p-6">
                 <h3 className="font-display text-xl font-semibold text-foreground">Available Routes</h3>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {cab.routes.map((r: string) => (
@@ -266,7 +266,7 @@ const CabDetail = () => {
           </div>
 
           <div>
-            <div className="rounded-lg border border-brand-gold/45 bg-white p-5 shadow-[0_18px_42px_rgba(15,23,42,0.12)] sm:p-6 lg:sticky lg:top-24">
+            <div className="premium-surface border-brand-gold/45 p-5 shadow-[0_18px_42px_rgba(15,23,42,0.12)] sm:p-6 lg:sticky lg:top-24">
               <p className="font-body text-[11px] font-bold uppercase tracking-[0.18em] text-brand-crimson">Cab request</p>
               <h2 className="mt-1 font-display text-2xl font-bold text-foreground">Check availability</h2>
               <p className="mt-2 font-body text-sm leading-6 text-muted-foreground">Select your route and time. We confirm the cab before any payment is requested.</p>
@@ -281,15 +281,15 @@ const CabDetail = () => {
               </div>
 
               <div className="mt-5 space-y-3">
-                <div><label className="font-body text-sm font-medium text-foreground mb-1.5 block">Pickup date</label><input type="date" min={getLocalDateKey()} value={pickupDate} onChange={(e) => setPickupDate(e.target.value)} className="w-full rounded-lg border border-border bg-background px-4 py-2.5 font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" /></div>
-                <div><label className="font-body text-sm font-medium text-foreground mb-1.5 block">Pickup time</label><input type="time" value={pickupTime} onChange={(e) => setPickupTime(e.target.value)} className="w-full rounded-lg border border-border bg-background px-4 py-2.5 font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50" /></div>
-                <div><label className="font-body text-sm font-medium text-foreground mb-1.5 block">Route</label><select value={pickup && dropoff ? `${pickup}|||${dropoff}` : ''} onChange={(e) => { const [from, to] = e.target.value.split('|||'); setPickup(from || ''); setDropoff(to || ''); setCabType(''); setSelectedFareRuleId(''); }} className="w-full rounded-lg border border-border bg-background px-4 py-2.5 font-body text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50"><option value="">Select route</option>{routeOptions.map((route) => <option key={route.key} value={route.key}>{route.label}</option>)}</select></div>
+                <div><label className="font-body text-sm font-medium text-foreground mb-1.5 block">Pickup date</label><input aria-label="Pickup date" type="date" min={getLocalDateKey()} value={pickupDate} onChange={(e) => setPickupDate(e.target.value)} className="phase3-control w-full px-4 font-body" /></div>
+                <div><label className="font-body text-sm font-medium text-foreground mb-1.5 block">Pickup time</label><input aria-label="Pickup time" type="time" value={pickupTime} onChange={(e) => setPickupTime(e.target.value)} className="phase3-control w-full px-4 font-body" /></div>
+                <div><label className="font-body text-sm font-medium text-foreground mb-1.5 block">Route</label><select aria-label="Cab route" value={pickup && dropoff ? `${pickup}|||${dropoff}` : ''} onChange={(e) => { const [from, to] = e.target.value.split('|||'); setPickup(from || ''); setDropoff(to || ''); setCabType(''); setSelectedFareRuleId(''); }} className="phase3-control w-full px-4 font-body"><option value="">Select route</option>{routeOptions.map((route) => <option key={route.key} value={route.key}>{route.label}</option>)}</select></div>
               </div>
 
               <div className="mt-5 rounded-lg border border-border bg-secondary/45 p-4">
                 <div className="flex items-center justify-between gap-3 font-body text-sm">
                   <span className="text-muted-foreground">Estimated fare</span>
-                  <span className="font-bold text-foreground">{typeof fare === 'number' ? `Rs. ${fare.toLocaleString('en-IN')}` : 'On confirmation'}</span>
+                  <span className="phase3-money font-bold text-foreground">{typeof fare === 'number' ? `Rs. ${fare.toLocaleString('en-IN')}` : 'On confirmation'}</span>
                 </div>
                 {fareErr && <p className="mt-2 text-xs font-body text-destructive">{fareErr}</p>}
                 {!fareErr && typeof fare === 'number' && (
@@ -302,10 +302,10 @@ const CabDetail = () => {
               </div>
 
               <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
-                <a href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(whatsappMessage)}`} target="_blank" rel="noreferrer" className="btn-emerald inline-flex items-center justify-center gap-2 rounded-lg px-5 py-3 font-body text-sm font-bold shadow-md">
+                <a href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(whatsappMessage)}`} target="_blank" rel="noreferrer" className="btn-emerald min-h-[52px] inline-flex items-center justify-center gap-2 rounded-lg px-5 font-body text-sm font-bold shadow-md">
                   <MessageCircle size={17} /> Confirm on WhatsApp
                 </a>
-                <a href={`tel:${phoneDigits}`} className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-background px-5 py-3 font-body text-sm font-bold text-foreground hover:border-brand-gold/50">
+                <a href={`tel:${phoneDigits}`} className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-lg border border-border bg-background px-5 font-body text-sm font-bold text-foreground hover:border-brand-gold/50">
                   <Phone size={17} /> Call Travel Desk
                 </a>
               </div>
@@ -318,10 +318,10 @@ const CabDetail = () => {
           </div>
         </div>
         {/* Mobile Sticky Booking Bar */}
-        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-neutral-200/80 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] flex items-center justify-between gap-3">
+        <div className="phase3-sticky-bar lg:hidden fixed left-0 right-0 bg-white/95 backdrop-blur-md border-t border-[var(--color-border)] px-4 py-2.5 shadow-[0_-4px_20px_rgba(24,40,33,0.10)] flex items-center justify-between gap-3">
           <div>
             <p className="font-body text-[11px] text-neutral-500 font-medium">Estimated Fare</p>
-            <p className="font-body text-base font-bold text-slate-900">
+            <p className="phase3-money font-body text-base font-bold text-slate-900">
               {typeof fare === 'number' ? `₹${checkoutTotal.toLocaleString('en-IN')}` : 'On Confirmation'}
             </p>
           </div>
@@ -329,7 +329,7 @@ const CabDetail = () => {
             href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(whatsappMessage)}`}
             target="_blank"
             rel="noreferrer"
-            className="btn-emerald inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold rounded-xl shadow-sm"
+            className="btn-emerald min-h-[52px] inline-flex items-center gap-1.5 px-4 text-xs font-bold rounded-xl shadow-sm"
           >
             <MessageCircle size={15} /> Confirm on WhatsApp
           </a>

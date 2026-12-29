@@ -31,12 +31,12 @@ const AdminLogin = () => {
   };
 
   return (
-    <div className="app-viewport flex items-start justify-center bg-foreground px-4 py-5 sm:items-center">
+    <div className="app-viewport admin-login flex items-start justify-center px-4 py-5 sm:items-center">
       <div className="w-full max-w-md">
         <div className="mb-4 text-center">
           <img src={APP_LOGO_URL} alt={settings.siteName} className="h-14 w-14 rounded-full object-cover border border-brand-gold/30 mx-auto mb-3" />
           <h1 className="font-brand text-2xl text-brand-gold mb-1">{settings.siteName}</h1>
-          <p className="font-heading italic text-lg text-primary-foreground/60">Admin Portal</p>
+          <p className="admin-login-subtitle font-heading italic text-lg">Admin Portal</p>
         </div>
 
         <div className="bg-card rounded-2xl p-4 sm:p-8 border border-border">

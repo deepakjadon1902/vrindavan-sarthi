@@ -42,9 +42,9 @@ const teamMembers = [
 
 const About = () => {
   return (
-    <div className="pb-12">
+    <div className="phase4-document pb-12">
       <section className="relative min-h-[560px] overflow-hidden">
-        <img src={heroImg} alt="Vrindavan temple view" width={1600} height={900} loading="eager" decoding="async" fetchPriority="high" sizes="100vw" className="absolute inset-0 h-full w-full object-cover" />
+        <img src={heroImg} alt="Vrindavan temple view" width={1600} height={900} loading="eager" decoding="async" sizes="100vw" className="absolute inset-0 h-full w-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-r from-brand-black/86 via-brand-black/58 to-transparent" />
         <div className="container relative mx-auto flex min-h-[560px] items-center px-4">
           <div className="max-w-3xl py-16 text-white">

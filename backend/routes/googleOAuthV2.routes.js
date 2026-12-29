@@ -34,17 +34,19 @@ const CLIENT_CALLBACK_URL_PARAMS = [
   'redirect_url', 'redirect_uri',
 ];
 
-const parseFixedHttpsUrl = (value, expectedPath) => {
+const parseFixedHttpsUrl = (value, expectedPath, options = {}) => {
   if (typeof value !== 'string' || !value.trim()) throw new Error('OAuth V2 configuration unavailable');
   const url = new URL(value);
   const hostname = url.hostname.toLowerCase();
   const loopbackHost = hostname === 'localhost' || hostname.endsWith('.localhost') ||
     hostname === '[::1]' || hostname === '::1' || hostname === '0.0.0.0' ||
     /^127(?:\.\d{1,3}){3}$/.test(hostname);
+  const allowLocalHttp = options.allowLocalHttp === true &&
+    url.protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1');
   if (
-    url.protocol !== 'https:' ||
+    (url.protocol !== 'https:' && !allowLocalHttp) ||
     !url.hostname ||
-    loopbackHost ||
+    (loopbackHost && !allowLocalHttp) ||
     url.username ||
     url.password ||
     url.search ||
@@ -96,12 +98,15 @@ const readGoogleOAuthV2Config = (env = process.env) => {
   const clientId = String(env.GOOGLE_CLIENT_ID || '').trim();
   const clientSecret = String(env.GOOGLE_CLIENT_SECRET || '').trim();
   if (!clientId || !clientSecret) throw new Error('OAuth V2 configuration unavailable');
+  const nodeEnv = String(env.NODE_ENV || '').trim().toLowerCase();
+  const allowLocalHttp = (nodeEnv === 'development' || nodeEnv === 'test') &&
+    String(env.OAUTH_V2_ALLOW_LOCAL_HTTP || '').trim().toLowerCase() === 'true';
 
   return {
     clientId,
     clientSecret,
-    googleCallbackUri: parseFixedHttpsUrl(env.GOOGLE_OAUTH_V2_CALLBACK_URI, GOOGLE_CALLBACK_PATH),
-    webCallbackUrl: parseFixedHttpsUrl(env.GOOGLE_OAUTH_V2_WEB_CALLBACK_URL, WEB_CALLBACK_PATH),
+    googleCallbackUri: parseFixedHttpsUrl(env.GOOGLE_OAUTH_V2_CALLBACK_URI, GOOGLE_CALLBACK_PATH, { allowLocalHttp }),
+    webCallbackUrl: parseFixedHttpsUrl(env.GOOGLE_OAUTH_V2_WEB_CALLBACK_URL, WEB_CALLBACK_PATH, { allowLocalHttp }),
     // Android App Links are opt-in. An absent or malformed value disables only
     // Android V2; website OAuth remains available without Android domain setup.
     androidCallbackUrl: parseAndroidCallbackUrl(env.GOOGLE_OAUTH_ANDROID_CALLBACK_URL),
@@ -171,6 +176,11 @@ const safeGoogleClaims = (claims, { clientId, nonceHash, now }) => {
 
 const duplicateKey = (err) => Number(err?.code) === 11000;
 
+const normalizeGooglePicture = (value) => {
+  const picture = typeof value === 'string' ? value.trim() : '';
+  return /^https?:\/\//i.test(picture) ? picture : '';
+};
+
 const androidProviderVerifier = (state, clientSecret) => crypto.createHmac('sha256', clientSecret)
   .update('vrs-android-google-provider-pkce:' + state)
   .digest('base64url');
@@ -219,8 +229,37 @@ const createGoogleOAuthV2Router = (options = {}) => {
     return null;
   };
 
+  const backfillGoogleAvatar = async (resolved, identity) => {
+    const googlePicture = normalizeGooglePicture(identity?.picture);
+    if (!resolved?.user || resolved.user.avatar || !googlePicture) return resolved;
+
+    if (typeof userModel.updateOne !== 'function') {
+      return { user: { ...resolved.user, avatar: googlePicture } };
+    }
+
+    const updateResult = await userModel.updateOne(
+      {
+        _id: resolved.user._id,
+        googleId: identity.sub,
+        $or: [
+          { avatar: { $exists: false } },
+          { avatar: null },
+          { avatar: '' },
+        ],
+      },
+      { $set: { avatar: googlePicture } },
+    );
+    const matchedCount = Number(updateResult?.matchedCount ?? updateResult?.n ?? 0);
+    if (updateResult && matchedCount === 0) {
+      const current = await userModel.findById(resolved.user._id).lean();
+      return { user: current || resolved.user };
+    }
+    return { user: { ...resolved.user, avatar: googlePicture } };
+  };
+
   const resolveGoogleUser = async (identity, allowRegistration) => {
     const linked = await findLinkedGoogleUser(identity.sub);
+    if (linked?.user) return backfillGoogleAvatar(linked, identity);
     if (linked) return linked;
 
     const emailMatch = await userModel.findOne({ email: identity.email }).lean();
@@ -239,7 +278,7 @@ const createGoogleOAuthV2Router = (options = {}) => {
       const user = await userModel.create({
         name: displayName,
         email: identity.email,
-        avatar: identity.picture || undefined,
+        avatar: normalizeGooglePicture(identity.picture) || undefined,
         googleId: identity.sub,
         authProvider: 'google',
         role: 'user',
@@ -248,7 +287,7 @@ const createGoogleOAuthV2Router = (options = {}) => {
     } catch (err) {
       if (!duplicateKey(err)) throw err;
       const bySubject = await findLinkedGoogleUser(identity.sub);
-      if (bySubject?.user) return bySubject;
+      if (bySubject?.user) return backfillGoogleAvatar(bySubject, identity);
       const byEmail = await userModel.findOne({ email: identity.email }).lean();
       if (byEmail) {
         return { error: byEmail.googleId && byEmail.googleId !== identity.sub ? 'identity_conflict' : 'account_link_required' };
@@ -259,16 +298,41 @@ const createGoogleOAuthV2Router = (options = {}) => {
 
   router.get('/start', async (req, res) => {
     setNoStoreHeaders(res);
-    const config = getConfig();
-    if (!config) return safeErrorResponse(res, 503, 'oauth_unavailable');
-
     const client = req.query.client;
+    const clientTransactionId = req.query.client_transaction_id;
+    const config = getConfig();
+    if (!config) {
+      // Keep provider/configuration failures inside the app callback instead of
+      // showing a raw JSON response in the customer's browser or WebView.
+      if (client === 'web') {
+        try {
+          const nodeEnv = String(process.env.NODE_ENV || '').trim().toLowerCase();
+          const allowLocalHttp = (nodeEnv === 'development' || nodeEnv === 'test') &&
+            String(process.env.OAUTH_V2_ALLOW_LOCAL_HTTP || '').trim().toLowerCase() === 'true';
+          const callbackUrl = parseFixedHttpsUrl(
+            process.env.GOOGLE_OAUTH_V2_WEB_CALLBACK_URL,
+            WEB_CALLBACK_PATH,
+            { allowLocalHttp },
+          );
+          return safeWebErrorRedirect(res, callbackUrl, 'google_oauth_unavailable');
+        } catch {
+          return safeErrorResponse(res, 503, 'oauth_unavailable');
+        }
+      }
+      if (client === 'android') {
+        const callbackUrl = parseAndroidCallbackUrl(process.env.GOOGLE_OAUTH_ANDROID_CALLBACK_URL);
+        if (callbackUrl && isClientTransactionId(clientTransactionId)) {
+          return safeClientErrorRedirect(res, client, callbackUrl, clientTransactionId, 'android_oauth_unavailable');
+        }
+      }
+      return safeErrorResponse(res, 503, 'oauth_unavailable');
+    }
+
     const challenge = req.query.code_challenge;
     const method = req.query.code_challenge_method;
     const redirectPath = normalizeInternalRedirectPath(
       typeof req.query.redirect_path === 'string' ? req.query.redirect_path : '/'
     );
-    const clientTransactionId = req.query.client_transaction_id;
     const callbackUrl = expectedCallbackUrl(client, config);
     if (client === 'android' && !callbackUrl) {
       return safeErrorResponse(res, 503, 'android_oauth_unavailable');

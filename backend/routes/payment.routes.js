@@ -13,6 +13,7 @@ const {
   isLodgingBooking,
   transitionBookingStatus,
   releaseBookingInventory,
+  resetRazorpayPaymentAttempt,
 } = require('../utils/reservationLifecycle');
 const {
   createOrGetPaymentReconciliation,
@@ -74,6 +75,9 @@ router.post('/razorpay/fail', optionalProtect, async (req, res) => {
     if (booking.paymentStatus === 'paid') {
       return res.status(400).json({ success: false, message: 'Paid booking cannot be marked failed' });
     }
+    if (booking.bookingStatus === 'payment_failed') {
+      return res.status(409).json({ success: false, message: 'Payment attempt is already closed for this booking' });
+    }
     if (booking.bookingStatus === 'pending_property_confirmation') {
       return res.status(409).json({ success: false, message: 'Payment is available only after property acceptance' });
     }
@@ -82,9 +86,12 @@ router.post('/razorpay/fail', optionalProtect, async (req, res) => {
     }
 
     if (razorpayPaymentId) booking.razorpayPaymentId = razorpayPaymentId;
-    const updated = await markBookingFailed(
+    const updated = await resetRazorpayPaymentAttempt(
       booking,
-      allowedStatuses.includes(status) ? status : 'failed'
+      {
+        status: allowedStatuses.includes(status) ? status : 'failed',
+        reason: 'customer_can_retry_payment_before_hold_expiry',
+      }
     );
     res.json({ success: true, data: updated });
   } catch (err) {
@@ -100,6 +107,9 @@ router.post('/razorpay/orders', optionalProtect, async (req, res) => {
     const booking = await findBookingForCustomerPayment(req, bookingMongoId);
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
     if (booking.paymentStatus === 'paid') return res.status(409).json({ success: false, message: 'PAYMENT_ALREADY_PROCESSED' });
+    if (booking.paymentStatus === 'reconciliation_required') {
+      return res.status(409).json({ success: false, code: 'PAYMENT_RECONCILIATION_REQUIRED', message: 'Payment is under reconciliation and cannot be retried automatically.' });
+    }
     if (['cancelled', 'expired', 'payment_failed', 'rejected_by_property', 'expired_property_no_response'].includes(String(booking.bookingStatus || ''))) {
       return res.status(409).json({ success: false, message: 'INVALID_BOOKING_STATE' });
     }
@@ -140,18 +150,38 @@ router.post('/razorpay/orders', optionalProtect, async (req, res) => {
       return res.status(409).json({ success: false, message: 'PAYMENT_HOLD_EXPIRED' });
     }
 
+    if (!booking.razorpayOrderId && booking.pricingSnapshot?.quoteExpiresAt && new Date(booking.pricingSnapshot.quoteExpiresAt).getTime() <= Date.now()) {
+      return res.status(409).json({
+        success: false,
+        code: 'QUOTE_EXPIRED_REPRICE_REQUIRED',
+        message: 'This booking quote has expired. Please review the current price before paying again.',
+      });
+    }
+
     const amountRupees = payableAmountForBooking(booking);
     if (!amountRupees) return res.status(400).json({ success: false, message: 'Invalid payable amount' });
 
     if (booking.razorpayOrderId) {
-      return res.json({
-        success: true,
-        data: {
-          keyId,
-          booking,
-          order: { id: booking.razorpayOrderId, amount: amountRupees * 100, currency: 'INR' },
-        },
-      });
+      // Never reuse a locally stored Razorpay order until the provider confirms
+      // that its amount still matches the server-authoritative booking quote.
+      let existingOrder;
+      try {
+        existingOrder = await razorpayRequest({ path: `/v1/orders/${encodeURIComponent(booking.razorpayOrderId)}` });
+      } catch {
+        return res.status(503).json({ success: false, code: 'PAYMENT_ORDER_VALIDATION_UNAVAILABLE', message: 'We could not validate the existing payment order. Please try again.' });
+      }
+      if (
+        Number(existingOrder?.amount || 0) !== amountRupees * 100 ||
+        String(existingOrder?.currency || '').toUpperCase() !== 'INR' ||
+        ['paid', 'attempted'].includes(String(existingOrder?.status || '').toLowerCase())
+      ) {
+        return res.status(409).json({
+          success: false,
+          code: 'PAYMENT_ORDER_STALE',
+          message: 'The booking price or payment session changed. Please review the updated amount before paying again.',
+        });
+      }
+      return res.json({ success: true, data: { keyId, booking, order: existingOrder } });
     }
 
     const order = await razorpayRequest({

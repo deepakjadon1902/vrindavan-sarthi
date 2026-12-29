@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, BedDouble, CalendarDays, MapPin, ShieldCheck, Star, Clock, Church, PawPrint, Wifi, Check, IndianRupee, Users, MessageCircle, Phone } from 'lucide-react';
 import ImageCarousel from '@/components/shared/ImageCarousel';
+import OptimizedImage from '@/components/shared/OptimizedImage';
 import SimpleBookingPanel from '@/components/shared/SimpleBookingPanel';
 import { api } from '@/lib/api';
 import { getCachedListingItem, getPrefetchedDetail, prefetchDetail } from '@/lib/detailCache';
@@ -11,6 +12,7 @@ import { PropertyTermsPreview, hasPropertyTermsText, normalizePropertyTerms, typ
 import { getGoogleMapEmbedSrc, getGoogleMapNavigationUrl } from '@/lib/maps';
 import { getPropertyTypeLabel, isDharamshalaType, type StayPropertyType } from '@/lib/propertyTypes';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useNetworkState } from '@/lib/networkState';
 
 type Hotel = {
   _id: string;
@@ -71,11 +73,13 @@ const HotelDetail = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const supportPhone = useSettingsStore((s) => s.settings.adminPhone);
+  const networkState = useNetworkState();
 
   const [hotel, setHotel] = useState<Hotel | null>(() => getPrefetchedDetail<Hotel>('hotels', id) || getCachedListingItem<Hotel>('hotels', id) || null);
   const [isLoading, setIsLoading] = useState(true);
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
   const [isRoomsLoading, setIsRoomsLoading] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
   const [checkIn, setCheckIn] = useState(() => getLocalDateKey());
   const [checkOut, setCheckOut] = useState(() => getNextDateKey(getLocalDateKey()));
 
@@ -197,6 +201,10 @@ const HotelDetail = () => {
     location: hotel?.location,
     nearestTemple: hotel?.nearestTemple,
   });
+
+  useEffect(() => {
+    setMapFailed(false);
+  }, [mapEmbedSrc]);
   const propertyTerms = normalizePropertyTerms(hotel?.propertyTerms);
   const showPropertyTerms = propertyTerms.isActive && hasPropertyTermsText(propertyTerms);
   const propertyLabel = getPropertyTypeLabel(hotel?.propertyType);
@@ -254,7 +262,7 @@ const HotelDetail = () => {
   }
 
   return (
-    <div className="braj-page min-h-screen pt-4 pb-24 lg:pb-10">
+    <div className="braj-page min-h-screen pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-10">
       {hotel && (
         <SEO
           title={`${hotel.name} ${propertyLabel} in ${hotel.location || 'Braj'}`}
@@ -271,7 +279,7 @@ const HotelDetail = () => {
           onClick={() => navigate(-1)}
           className="flex items-center gap-2 font-body text-[13px] font-medium text-muted-foreground hover:text-foreground mb-3 mt-0 transition-colors group"
         >
-          <span className="w-7 h-7 rounded-lg border border-border bg-card flex items-center justify-center group-hover:border-brand-gold/40 transition-colors">
+          <span className="h-10 w-10 rounded-xl border border-border bg-card flex items-center justify-center group-hover:border-brand-gold/40 transition-colors">
             <ArrowLeft size={14} />
           </span>
           Back to Hotels
@@ -351,23 +359,25 @@ const HotelDetail = () => {
                   {/* Date Pickers */}
                   <div className="grid grid-cols-2 gap-2 sm:w-72">
                     <div>
-                      <label className="font-body text-[10px] font-bold uppercase tracking-wide text-muted-foreground block mb-1">Check-in</label>
+                      <label className="font-body text-xs font-semibold text-muted-foreground block mb-1">Check-in</label>
                       <input
                         type="date"
+                        aria-label="Check-in date"
                         min={getLocalDateKey()}
                         value={checkIn}
                         onChange={(e) => updateCheckIn(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-border bg-background font-body text-[13px] focus:outline-none focus:ring-2 focus:ring-brand-gold/40 focus:border-brand-gold"
+                        className="phase3-control w-full px-3 font-body text-sm"
                       />
                     </div>
                     <div>
-                      <label className="font-body text-[10px] font-bold uppercase tracking-wide text-muted-foreground block mb-1">Check-out</label>
+                      <label className="font-body text-xs font-semibold text-muted-foreground block mb-1">Check-out</label>
                       <input
                         type="date"
+                        aria-label="Check-out date"
                         min={checkIn ? getNextDateKey(checkIn) : getLocalDateKey()}
                         value={checkOut}
                         onChange={(e) => setCheckOut(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-border bg-background font-body text-[13px] focus:outline-none focus:ring-2 focus:ring-brand-gold/40 focus:border-brand-gold"
+                        className="phase3-control w-full px-3 font-body text-sm"
                       />
                     </div>
                   </div>
@@ -422,11 +432,16 @@ const HotelDetail = () => {
                             className="block w-full text-left"
                           >
                             <div className="relative aspect-[16/10] overflow-hidden bg-muted">
-                              <img
+                              <OptimizedImage
                                 src={image}
                                 alt={rt.name}
+                                fallbackSrc="/placeholder.svg"
+                                width={960}
+                                height={600}
                                 className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                                 loading="lazy"
+                                decoding="async"
+                                sizes="(min-width: 640px) 45vw, 100vw"
                               />
                               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent p-4">
                                 <h3 className="font-display text-xl font-bold text-white">{rt.name}</h3>
@@ -446,7 +461,7 @@ const HotelDetail = () => {
                                   {roomShowsPrice ? (
                                     <div className="mt-3 flex items-baseline gap-1 text-foreground">
                                       <IndianRupee size={18} className="text-brand-gold" />
-                                      <span className="font-display text-3xl font-bold">{Number(getTaxInclusivePrice(rt) || 0).toLocaleString('en-IN')}</span>
+                                      <span className="phase3-money font-display text-3xl font-bold">{Number(getTaxInclusivePrice(rt) || 0).toLocaleString('en-IN')}</span>
                                       <span className="font-body text-sm text-muted-foreground">/night</span>
                                     </div>
                                   ) : (
@@ -497,12 +512,12 @@ const HotelDetail = () => {
                               </div>
 
                               {roomUsesBookingWorkflow ? (
-                                <span className="inline-flex w-full items-center justify-center gap-2 rounded-xl btn-emerald w-full py-3 text-sm font-bold shadow-sm">
+                                <span className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl btn-emerald px-4 text-sm font-bold shadow-sm">
                                   <Check size={16} />
                                   {isDharamshalaType(rtHotel?.propertyType) ? 'Request Booking' : 'Select Room'}
                                 </span>
                               ) : (
-                                <span className="inline-flex w-full items-center justify-center gap-2 rounded-xl btn-emerald w-full py-3 text-sm font-bold shadow-sm">
+                                <span className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl btn-emerald px-4 text-sm font-bold shadow-sm">
                                   <MessageCircle size={16} />
                                   Enquire Now
                                 </span>
@@ -639,14 +654,26 @@ const HotelDetail = () => {
               {mapEmbedSrc && (
                 <div className="px-5 pb-4 pt-3 border-t border-border">
                   <p className="mb-2 font-body text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Location map</p>
-                  <iframe
-                    title={`${hotel?.name || 'Hotel'} map`}
-                    src={mapEmbedSrc}
-                    className="h-44 w-full rounded-xl border border-border"
-                    loading="lazy"
-                    referrerPolicy="no-referrer-when-downgrade"
-                    allowFullScreen
-                  />
+                  {mapFailed || networkState !== 'online' ? (
+                    <div className="flex min-h-44 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-muted/40 px-4 text-center">
+                      <MapPin size={22} className="text-brand-gold" aria-hidden="true" />
+                      <p className="font-body text-xs text-muted-foreground">The map is temporarily unavailable. The saved address is still available below.</p>
+                      <button type="button" onClick={() => setMapFailed(false)} disabled={networkState !== 'online'} className="inline-flex min-h-10 items-center rounded-lg border border-border bg-background px-3 py-2 font-body text-xs font-semibold text-foreground hover:border-brand-gold/50 disabled:cursor-not-allowed disabled:opacity-50">Retry map</button>
+                    </div>
+                  ) : (
+                    <iframe
+                      title={`${hotel?.name || 'Hotel'} map`}
+                      src={mapEmbedSrc}
+                      className="h-44 w-full rounded-xl border border-border"
+                      loading="lazy"
+                      referrerPolicy="no-referrer-when-downgrade"
+                      allowFullScreen
+                      onError={() => setMapFailed(true)}
+                    />
+                  )}
+                  {(hotel?.location || hotel?.nearestTemple) && (
+                    <p className="mt-2 font-body text-xs leading-5 text-muted-foreground">{hotel.location || hotel.nearestTemple}{hotel.location && hotel.nearestTemple ? ` · Near ${hotel.nearestTemple}` : ''}</p>
+                  )}
                   {mapNavigationUrl && (
                     <a
                       href={mapNavigationUrl}
@@ -703,7 +730,7 @@ const HotelDetail = () => {
         </div>
 
         {/* Mobile Sticky Action Bar */}
-        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-neutral-200 px-4 py-2.5 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] flex items-center justify-between gap-3">
+        <div className="phase3-sticky-bar lg:hidden fixed left-0 right-0 bg-white/95 backdrop-blur-md border-t border-[var(--color-border)] px-4 py-2.5 shadow-[0_-4px_20px_rgba(24,40,33,0.10)] flex items-center justify-between gap-3">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Available Stays</p>
             <p className="text-sm font-bold text-slate-900 leading-tight">
@@ -716,7 +743,7 @@ const HotelDetail = () => {
               const el = document.getElementById('hotel-room-types');
               if (el) el.scrollIntoView({ behavior: 'smooth' });
             }}
-            className="btn-emerald px-5 py-2.5 text-sm font-bold shadow-sm"
+            className="btn-emerald min-h-[52px] px-5 text-sm font-bold shadow-sm"
           >
             Select Room
           </button>

@@ -21,7 +21,10 @@ const asPositiveInt = (value, fallback, { min = 1, max = Number.MAX_SAFE_INTEGER
 };
 
 const getBookingExpirationEnabled = () =>
-  String(process.env.BOOKING_EXPIRATION_ENABLED || 'false').toLowerCase() === 'true';
+  String(
+    process.env.BOOKING_EXPIRATION_ENABLED
+      || (String(process.env.NODE_ENV || '').toLowerCase() === 'production' ? 'true' : 'false')
+  ).toLowerCase() === 'true';
 
 const getBookingExpirationIntervalMs = () =>
   asPositiveInt(process.env.BOOKING_EXPIRATION_INTERVAL_MS, 300_000, { min: 60_000, max: 24 * 60 * 60 * 1000 });

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
+import { APP_LOGO_URL } from '@/lib/brand';
+import { Loader2, ShieldAlert } from 'lucide-react';
 import {
   clearPendingGoogleOAuth,
   exchangeWebsiteGoogleOAuth,
@@ -14,6 +16,9 @@ const callbackErrorMessage = (code: string | null) => {
     case 'oauth_cancelled': return 'Google sign-in was cancelled.';
     case 'oauth_expired': return 'This Google sign-in attempt expired. Please try again.';
     case 'account_link_required': return 'This email already has an account. Sign in with your existing method; Google linking is not available yet.';
+    case 'google_oauth_unavailable':
+    case 'oauth_unavailable':
+    case 'android_oauth_unavailable': return 'Google Sign-In is temporarily unavailable. Please try again.';
     default: return 'Google sign-in could not be completed. Please try again.';
   }
 };
@@ -82,9 +87,10 @@ const AuthGoogleCallback = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-4">
-        <div className="max-w-md w-full bg-card border border-border rounded-2xl p-6 text-center">
-          <h1 className="font-heading text-xl font-semibold text-foreground">Google login failed</h1>
+      <div className="phase4-auth min-h-screen flex items-center justify-center px-4">
+        <div className="phase4-auth-card max-w-md w-full p-6 text-center">
+          <ShieldAlert className="mx-auto size-10 text-[var(--color-error)]" aria-hidden="true" />
+          <h1 className="mt-4 font-body text-xl font-bold text-foreground">Google login failed</h1>
           <p className="font-body text-sm text-muted-foreground mt-2">{error}</p>
           <button onClick={() => navigate('/login', { replace: true })} className="btn-gold px-6 py-2.5 rounded-xl text-sm mt-6">
             Back to Login
@@ -95,8 +101,10 @@ const AuthGoogleCallback = () => {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
-      <div className="max-w-md w-full bg-card border border-border rounded-2xl p-6 text-center">
+    <div className="phase4-auth min-h-screen flex items-center justify-center px-4">
+      <div className="phase4-auth-card max-w-md w-full p-6 text-center">
+        <img src={APP_LOGO_URL} alt="Vrindavan Sarthi" className="mx-auto size-12 rounded-full border border-brand-gold/30 object-cover" />
+        <Loader2 className="mx-auto mt-4 size-6 animate-spin text-[var(--color-primary)]" aria-hidden="true" />
         <h1 className="font-heading text-xl font-semibold text-foreground">Signing you in…</h1>
         <p className="font-body text-sm text-muted-foreground mt-2">Please wait.</p>
       </div>

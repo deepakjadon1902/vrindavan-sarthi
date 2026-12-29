@@ -80,7 +80,7 @@ export default defineConfig(({ mode }) => {
       throw new Error("Android OAuth cannot be enabled until its verified App Link host and path match the configured callback.");
     }
   }
-  const proxyTarget = env.VITE_API_PROXY_TARGET || env.VITE_BACKEND_URL || "http://localhost:5001";
+  const proxyTarget = env.VITE_API_PROXY_TARGET || env.VITE_BACKEND_URL || "http://127.0.0.1:5001";
   const devPort = Number(env.VITE_DEV_PORT || 8081);
 
   return {

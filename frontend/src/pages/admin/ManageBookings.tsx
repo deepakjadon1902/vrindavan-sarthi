@@ -310,7 +310,7 @@ const ManageBookings = () => {
           <button
             key={f}
             onClick={() => setFilter(f)}
-            className={`min-h-9 shrink-0 rounded-lg px-3 py-2 font-body text-[11px] font-medium capitalize transition-colors sm:px-4 sm:text-sm ${
+            className={`min-h-12 shrink-0 rounded-lg px-3 py-2 font-body text-[11px] font-medium capitalize transition-colors sm:px-4 sm:text-sm ${
               filter === f ? 'bg-brand-crimson text-primary-foreground' : 'bg-card border border-border hover:bg-muted'
             }`}
           >
@@ -324,7 +324,7 @@ const ManageBookings = () => {
           <button
             key={t}
             onClick={() => setTypeFilter(t)}
-            className={`min-h-8 shrink-0 rounded-lg px-3 py-1.5 font-body text-[11px] capitalize transition-colors sm:text-xs ${
+            className={`min-h-12 shrink-0 rounded-lg px-3 py-1.5 font-body text-[11px] capitalize transition-colors sm:text-xs ${
               typeFilter === t ? 'bg-brand-gold text-foreground' : 'bg-card border border-border hover:bg-muted text-muted-foreground'
             }`}
           >

@@ -9,12 +9,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { useBookingStore } from '@/store/bookingStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { APP_LOGO_URL } from '@/lib/brand';
+import { api, resolveBackendAssetUrl, withAuth } from '@/lib/api';
 import BookingAlarmManager from '@/components/notifications/BookingAlarmManager';
 import AndroidApkDownloadPrompt from '@/components/AndroidApkDownloadPrompt';
 
 const sidebarLinks = [
   { name: 'Dashboard', path: '/partner', icon: LayoutDashboard },
   { name: 'My Hotels', path: '/partner/hotels', icon: Hotel },
+  { name: 'My Cabs', path: '/partner/cabs', icon: Car },
   { name: 'Inventory', path: '/partner/inventory', icon: BedDouble },
   { name: 'Rates', path: '/partner/rates', icon: CalendarDays },
   { name: 'Availability Calendar', path: '/partner/availability', icon: CalendarDays },
@@ -34,12 +36,23 @@ const PartnerLayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [approvedListing, setApprovedListing] = useState(false);
+  const partnerAvatarUrl = resolveBackendAssetUrl(user?.avatar || user?.profilePicture);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   useNavigationDismiss(sidebarOpen, closeSidebar);
 
   useEffect(() => {
     if (!token) return;
     void refreshMe();
+    let active = true;
+    api.get('/partner/onboarding-status', withAuth(token))
+      .then((res) => {
+        if (active) setApprovedListing(Boolean(res.data?.data?.isApproved));
+      })
+      .catch(() => {
+        if (active) setApprovedListing(false);
+      });
+    return () => { active = false; };
   }, [refreshMe, token]);
 
   useEffect(() => {
@@ -48,7 +61,7 @@ const PartnerLayout = () => {
   }, [fetchPartnerBookings, token, user?.partnerStatus]);
 
   const bookingCount = partnerBookings.length;
-  const isApproved = user?.partnerStatus === 'approved';
+  const isApproved = user?.partnerStatus === 'approved' && approvedListing;
   const operationalRoutes = ['/partner/bookings', '/partner/scan', '/partner/payments'];
   const showApprovalGate = user?.role === 'partner' && !isApproved && operationalRoutes.includes(location.pathname);
 
@@ -58,11 +71,11 @@ const PartnerLayout = () => {
   };
 
   return (
-    <div className="app-viewport flex panel-shell">
+    <div className="app-viewport flex panel-shell partner-panel-shell">
       <aside
         id="partner-navigation"
         aria-label="Partner navigation"
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 max-w-[calc(100%-3rem)] shrink-0 flex-col overflow-y-auto overscroll-y-contain border-r border-brand-gold/20 panel-sidebar lg:static lg:max-w-full lg:overflow-visible ${
+        className={`partner-panel-sidebar fixed inset-y-0 left-0 z-50 flex w-64 max-w-[calc(100%-3rem)] shrink-0 flex-col overflow-y-auto overscroll-y-contain border-r lg:static lg:max-w-full lg:overflow-visible ${
           sidebarOpen ? 'visible translate-x-0' : 'invisible -translate-x-full lg:visible lg:translate-x-0'
         }`}
       >
@@ -86,10 +99,8 @@ const PartnerLayout = () => {
                 to={link.path}
                 onClick={closeSidebar}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex min-h-12 items-center gap-3 px-4 py-2 font-body text-sm transition-colors ${
-                  isActive
-                    ? 'bg-brand-gold text-brand-black border-r-2 border-white'
-                    : 'text-white/70 hover:text-white hover:bg-white/10'
+                className={`partner-sidebar-link flex min-h-12 items-center gap-3 px-4 py-2 font-body text-sm transition-colors ${
+                  isActive ? 'is-active' : ''
                 }`}
               >
                 <link.icon size={18} className="shrink-0" aria-hidden="true" />
@@ -104,19 +115,21 @@ const PartnerLayout = () => {
 
         <div className="shrink-0 p-4 border-t border-brand-gold/20">
           <div className="flex items-center gap-3 mb-3 px-2">
-            <div className="w-8 h-8 rounded-full bg-brand-gold/20 flex items-center justify-center">
-              <span className="text-brand-gold font-body text-xs font-bold">
-                {user?.name?.charAt(0) || 'P'}
-              </span>
+            <div className="w-8 h-8 overflow-hidden rounded-full bg-brand-gold/20 flex items-center justify-center">
+              {partnerAvatarUrl ? (
+                <img src={partnerAvatarUrl} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <span className="text-brand-gold font-body text-xs font-bold">{user?.name?.charAt(0) || 'P'}</span>
+              )}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="font-body text-xs text-white truncate">{user?.name}</p>
-              <p className="font-body text-[10px] text-white/55 truncate">{user?.businessName}</p>
+              <p className="font-body text-xs truncate text-foreground">{user?.name}</p>
+              <p className="font-body text-[10px] truncate text-muted-foreground">{user?.businessName}</p>
             </div>
           </div>
           <button
             onClick={handleLogout}
-            className="flex min-h-12 items-center gap-2 w-full px-4 py-2 font-body text-xs text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+            className="partner-sidebar-signout flex min-h-12 items-center gap-2 w-full px-4 py-2 font-body text-xs rounded-lg transition-colors"
           >
             <LogOut size={14} />
             Sign Out
@@ -127,11 +140,11 @@ const PartnerLayout = () => {
       {sidebarOpen && <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />}
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="panel-hero min-h-16 sm:min-h-20 border-b border-brand-gold/20 flex items-center justify-between gap-3 px-3 sm:px-4 lg:px-8">
-          <button type="button" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle navigation" aria-expanded={sidebarOpen} aria-controls="partner-navigation" className="lg:hidden inline-flex size-12 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/10">
+        <header className="partner-panel-hero min-h-16 sm:min-h-20 flex items-center justify-between gap-3 px-3 sm:px-4 lg:px-8">
+          <button type="button" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle navigation" aria-expanded={sidebarOpen} aria-controls="partner-navigation" className="partner-header-button lg:hidden inline-flex size-12 shrink-0 items-center justify-center rounded-lg">
             {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
-          <h1 className="min-w-0 flex-1 [overflow-wrap:anywhere] font-heading text-lg font-semibold text-white sm:text-2xl">
+          <h1 className="phase5-page-title min-w-0 flex-1 [overflow-wrap:anywhere] font-body text-lg font-semibold sm:text-2xl">
             {sidebarLinks.find((l) => l.path === location.pathname)?.name || 'Partner'}
           </h1>
           <BookingAlarmManager
@@ -140,6 +153,7 @@ const PartnerLayout = () => {
             enabled={user?.role === 'partner' && user?.partnerStatus === 'approved'}
             viewPath="/partner/bookings"
             onNewBooking={() => void fetchPartnerBookings()}
+            className="partner-alarm-manager"
           />
         </header>
         <main className="min-w-0 flex-1 p-3 sm:p-4 lg:p-8">

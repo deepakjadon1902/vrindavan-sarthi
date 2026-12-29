@@ -167,7 +167,7 @@ export function CarouselRow<T extends { _id: string }>({
           {items.map((item, index) => (
             <div
               key={item._id || index}
-              className="w-[calc(50%-5px)] min-w-[calc(50%-5px)] max-w-[calc(50%-5px)] sm:w-[calc(33.333%-11px)] sm:min-w-[calc(33.333%-11px)] sm:max-w-[calc(33.333%-11px)] lg:w-[calc(25%-15px)] lg:min-w-[calc(25%-15px)] lg:max-w-[calc(25%-15px)] shrink-0 snap-start"
+              className="w-full min-w-full max-w-full shrink-0 snap-start sm:w-[calc(50%-8px)] sm:min-w-[calc(50%-8px)] sm:max-w-[calc(50%-8px)] md:w-[calc(33.333%-14px)] md:min-w-[calc(33.333%-14px)] md:max-w-[calc(33.333%-14px)] lg:w-[calc(25%-15px)] lg:min-w-[calc(25%-15px)] lg:max-w-[calc(25%-15px)]"
             >
               {renderItem(item, index)}
             </div>

@@ -489,7 +489,7 @@ const PartnerInventory = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="partner-screen space-y-6">
       <div>
         <h2 className="font-heading text-xl font-bold text-foreground">Inventory & Booking Engine</h2>
         <p className="font-body text-xs text-muted-foreground">Room types → room numbers → per-room calendar blocks.</p>

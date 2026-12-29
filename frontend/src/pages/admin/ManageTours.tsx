@@ -532,9 +532,10 @@ const ManageTours = () => {
                     <div className="flex items-center justify-end gap-2">
                       <button
                         onClick={() => handleEdit(item)}
-                        className="p-1.5 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                        aria-label={`Edit ${item.name || 'tour'}`}
                       >
-                        <Pencil size={14} />
+                        <Pencil size={18} />
                       </button>
                       {deleteConfirm === item._id ? (
                         <div className="flex items-center gap-1">
@@ -554,9 +555,10 @@ const ManageTours = () => {
                       ) : (
                         <button
                           onClick={() => setDeleteConfirm(item._id)}
-                          className="p-1.5 rounded hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
+                          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
+                          aria-label={`Delete ${item.name || 'tour'}`}
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={18} />
                         </button>
                       )}
                     </div>

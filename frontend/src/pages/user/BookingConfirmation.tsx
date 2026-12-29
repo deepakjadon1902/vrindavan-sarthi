@@ -102,7 +102,9 @@ const BookingConfirmation = () => {
         : `/bookings/${id}`;
       const res = await api.get(url, { headers });
       const raw = res.data?.data;
-      setBooking(raw ? { ...raw, id: raw.id || raw._id } : null);
+      setBooking(raw && typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).length > 0
+        ? { ...raw, id: raw.id || raw._id }
+        : null);
     } catch {
       setBooking(null);
     } finally {
@@ -154,6 +156,13 @@ const BookingConfirmation = () => {
 
   const state = getAuthoritativeBookingState(booking);
   const isConfirmed = state.isConfirmed;
+  const stateTone = state.variant === 'success'
+    ? { hero: 'border-[var(--color-success)]/25 bg-[var(--color-success-bg)]', icon: 'bg-[var(--color-success)]/15 text-[var(--color-success)]', label: 'text-[var(--color-success)]' }
+    : state.variant === 'destructive'
+      ? { hero: 'border-[var(--color-error)]/25 bg-[var(--color-error-bg)]', icon: 'bg-[var(--color-error)]/10 text-[var(--color-error)]', label: 'text-[var(--color-error)]' }
+      : state.variant === 'warning'
+        ? { hero: 'border-[var(--color-warning)]/25 bg-[var(--color-warning-bg)]', icon: 'bg-[var(--color-warning)]/12 text-[var(--color-warning)]', label: 'text-[var(--color-warning)]' }
+        : { hero: 'border-[var(--color-info)]/25 bg-[var(--color-info-bg)]', icon: 'bg-[var(--color-info)]/10 text-[var(--color-info)]', label: 'text-[var(--color-info)]' };
   const paidAmount = Number(booking.paymentStatus === 'paid' ? (booking.advanceAmount || booking.amountPaidOnline || booking.totalAmount || 0) : 0);
   const balanceAtProperty = Number(booking.amountPayableAtProperty || booking.balanceAmount || Math.max(0, Number(booking.totalAmount || 0) - paidAmount));
   const customerName = booking.customerFullName || booking.userName || 'Guest';
@@ -189,15 +198,15 @@ const BookingConfirmation = () => {
   );
 
   return (
-    <div className="min-h-[75vh] px-4 pt-20 sm:pt-24 pb-8 sm:pb-12 bg-background">
+    <div className="phase4-account min-h-[75vh] px-4 pt-20 sm:pt-24 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-12 bg-[var(--color-background)]">
       <div className="mx-auto max-w-4xl space-y-6">
         {/* Hero Card */}
-        <div className="overflow-hidden rounded-3xl border border-brand-gold/30 bg-card shadow-sm">
-          <div className="border-b border-brand-gold/20 bg-brand-gold/10 px-6 py-8 sm:py-10 text-center">
-            <div className={`mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl ${isConfirmed ? 'bg-brand-green/15 text-brand-green' : 'bg-brand-gold/20 text-brand-crimson'}`}>
+        <div className={`overflow-hidden rounded-3xl border bg-card shadow-sm ${stateTone.hero}`}>
+          <div className="border-b border-inherit px-6 py-8 sm:py-10 text-center">
+            <div className={`mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl ${stateTone.icon}`}>
               {isConfirmed ? <CheckCircle2 size={36} /> : <Clock size={36} />}
             </div>
-            <p className="font-body text-xs font-bold uppercase tracking-[0.2em] text-brand-crimson">Vrindavan Sarthi</p>
+            <p className={`font-body text-xs font-bold uppercase tracking-[0.2em] ${stateTone.label}`}>Vrindavan Sarthi</p>
             <h1 className="mt-2 font-heading text-2xl sm:text-4xl font-extrabold text-foreground">
               {state.heroTitle}
             </h1>
@@ -207,7 +216,7 @@ const BookingConfirmation = () => {
 
             <div className="mt-4 inline-flex max-w-full flex-wrap items-center gap-x-2 rounded-xl border border-border/80 bg-background/80 px-3 font-mono text-xs font-semibold text-foreground">
               <span>Booking ID:</span>
-              <div className="min-w-0 text-brand-crimson"><BookingReference value={booking.bookingId} copyable /></div>
+              <div className="min-w-0 text-brand-green"><BookingReference value={booking.bookingId} copyable /></div>
             </div>
           </div>
 
@@ -332,21 +341,21 @@ const BookingConfirmation = () => {
                 <div className="mt-4 space-y-2.5 font-body text-sm">
                   <div className="flex justify-between gap-4">
                     <span className="text-muted-foreground">Booking Total</span>
-                    <span className="font-bold text-foreground">{formatMoney(booking.totalAmount)}</span>
+                    <span className="phase3-money font-bold text-foreground">{formatMoney(booking.totalAmount)}</span>
                   </div>
                   <div className="flex justify-between gap-4">
                     <span className="text-muted-foreground">Paid Online</span>
-                    <span className="font-semibold text-brand-green">{formatMoney(paidAmount)}</span>
+                    <span className="phase3-money font-semibold text-brand-green">{formatMoney(paidAmount)}</span>
                   </div>
                   {balanceAtProperty > 0 && (
                     <div className="flex justify-between gap-4 pt-2 border-t border-border/50">
                       <span className="font-semibold text-foreground">Balance at Property</span>
-                      <span className="font-bold text-brand-crimson">{formatMoney(balanceAtProperty)}</span>
+                    <span className="phase3-money font-bold text-brand-crimson">{formatMoney(balanceAtProperty)}</span>
                     </div>
                   )}
                   <div className="flex justify-between gap-4 pt-2 border-t border-border/50 text-xs">
                     <span className="text-muted-foreground">Payment Status</span>
-                    <span className="font-bold capitalize text-foreground">{booking.paymentStatus.replace(/_/g, ' ')}</span>
+                    <span className="font-bold capitalize text-foreground">{String(booking.paymentStatus || 'unknown').replace(/_/g, ' ')}</span>
                   </div>
                 </div>
 
