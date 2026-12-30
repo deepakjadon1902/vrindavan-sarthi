@@ -4,7 +4,7 @@ const RoomUnitBookingDay = require('../models/RoomUnitBookingDay');
 const { enumerateDatesUTC, isValidDate } = require('./date');
 const { processRoomTypeWaitlist } = require('./waitlist');
 const { ensureBookingConfirmedAlarmNotifications } = require('./notificationDelivery');
-const { payableAmountForBooking } = require('./bookingPayable');
+const { payableAmountForBooking, rupeesToPaise } = require('./bookingPayable');
 
 const LODGING_TYPES = new Set(['hotel', 'room', 'room_type']);
 const TERMINAL_BOOKING_STATUSES = new Set(['cancelled', 'expired', 'payment_failed', 'checked_out', 'rejected_by_property', 'expired_property_no_response']);
@@ -153,7 +153,7 @@ const resetRazorpayPaymentAttempt = async (booking, { status = 'dismissed', reas
         orderId: orderId || undefined,
         paymentId: paymentId || undefined,
         status,
-        amountPaise: payableAmountForBooking(booking) * 100,
+        amountPaise: rupeesToPaise(payableAmountForBooking(booking)),
         currency: 'INR',
         recordedAt: new Date(),
         reason,

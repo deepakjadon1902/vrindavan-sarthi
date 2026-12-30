@@ -98,9 +98,44 @@ const sanitizeRestrictions = (source = {}) => {
 
 const getDefaultRatePlanCode = (roomTypeId) => `DEFAULT_${String(roomTypeId).slice(-8).toUpperCase()}`;
 
+/**
+ * RoomType.pricePerNight is the public base-price field.  The default rate
+ * plan is its booking counterpart, so it must not be allowed to drift from
+ * the room type.  Calendar rows remain date-specific overrides and are never
+ * touched by this synchronization.
+ */
+const syncDefaultRatePlanPrice = async ({ hotel, roomType, actor = {} }) => {
+  if (!roomType?._id) throw httpError('Room type is required', 400);
+
+  const basePrice = Math.max(0, Math.round(Number(roomType.pricePerNight || 0)));
+  let plan = await RatePlan.findOne({ roomTypeId: roomType._id, isDefault: true });
+  if (!plan) {
+    return ensureDefaultRatePlan({ hotel, roomType, actor });
+  }
+
+  if (Number(plan.basePrice) !== basePrice || String(plan.currency || '').toUpperCase() !== 'INR') {
+    plan.basePrice = basePrice;
+    plan.currency = 'INR';
+    await plan.save();
+  }
+  return plan;
+};
+
 const ensureDefaultRatePlan = async ({ hotel, roomType, actor = {} }) => {
   const existing = await RatePlan.findOne({ roomTypeId: roomType._id, isDefault: true });
-  if (existing) return existing;
+  if (existing) {
+    // Legacy/default plans created by the system inherit the room type base
+    // price. Use the current RoomType value for this quote without silently
+    // migrating production data during a read. Authorized update routes call
+    // syncDefaultRatePlanPrice() to persist the derived value after commit.
+    const isInheritedDefault = existing.createdByRole === 'system' || existing.code === getDefaultRatePlanCode(roomType._id);
+    const roomTypePrice = Math.max(0, Math.round(Number(roomType.pricePerNight || 0)));
+    if (isInheritedDefault && Number(existing.basePrice) !== roomTypePrice) {
+      existing.basePrice = roomTypePrice;
+      existing.currency = 'INR';
+    }
+    return existing;
+  }
   try {
     return await RatePlan.create({
       hotelId: roomType.hotelId || hotel._id,
@@ -219,6 +254,22 @@ const resolveRatesForStay = async ({ hotel, roomType, ratePlan, checkIn, checkOu
   const checkoutClosedToDeparture = mergeRestrictionValue(checkoutCalendar?.closedToDeparture, planRestrictions.closedToDeparture, false);
   if (checkoutClosedToDeparture) throw httpError('Rate is closed to departure on the selected check-out date', 422);
 
+  const pricingRevision = crypto.createHash('sha256').update(JSON.stringify({
+    roomTypeId: String(roomType._id),
+    roomTypeUpdatedAt: roomType.updatedAt ? new Date(roomType.updatedAt).toISOString() : '',
+    ratePlanId: String(ratePlan._id),
+    ratePlanUpdatedAt: ratePlan.updatedAt ? new Date(ratePlan.updatedAt).toISOString() : '',
+    calendars: nights.map((day) => {
+      const row = calendarByDate.get(dateKey(day));
+      return {
+        date: dateKey(day),
+        updatedAt: row?.updatedAt ? new Date(row.updatedAt).toISOString() : '',
+        price: row?.price ?? null,
+        active: row?.active !== false,
+      };
+    }),
+  })).digest('hex').slice(0, 32);
+
   return {
     hotelId: hotel._id,
     roomTypeId: roomType._id,
@@ -230,6 +281,7 @@ const resolveRatesForStay = async ({ hotel, roomType, ratePlan, checkIn, checkOu
     roomQuantity: quantity,
     nightlyBreakdown,
     baseAmount,
+    pricingRevision,
   };
 };
 
@@ -382,6 +434,7 @@ const createBookingQuote = async ({
       amount: row.amount,
       source: row.source,
     })),
+    pricingRevision: rate.pricingRevision,
     totalAmount: money.totalAmount,
     advanceAmount: money.advanceAmount,
     paymentOption: money.paymentOption,
@@ -408,6 +461,7 @@ const createBookingQuote = async ({
       guests: occupancy.guests,
       currency: rate.currency,
       nightlyBreakdown: rate.nightlyBreakdown,
+      pricingRevision: rate.pricingRevision,
       baseAmount: rate.baseAmount,
       subtotal: money.subtotal,
       taxPercent: money.taxPercent,
@@ -444,5 +498,6 @@ module.exports = {
   resolveRatesForStay,
   sanitizeRatePlanInput,
   sanitizeRestrictions,
+  syncDefaultRatePlanPrice,
   validateOccupancy,
 };

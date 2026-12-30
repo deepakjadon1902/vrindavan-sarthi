@@ -13,6 +13,7 @@ const {
   getRoomTypeAvailability,
   resolveRatesForStay,
   sanitizeRatePlanInput,
+  syncDefaultRatePlanPrice,
   validateOccupancy,
 } = require('../utils/rateEngine');
 
@@ -61,9 +62,32 @@ test('rate resolution uses date-specific override and falls back to default rate
       ['2026-10-10', 2500, 'default'],
       ['2026-10-11', 3000, 'calendar'],
     ]);
+    assert.match(result.pricingRevision, /^[a-f0-9]{32}$/);
   } finally {
     RateCalendar.find = originalFind;
     RateCalendar.findOne = originalFindOne;
+  }
+});
+
+test('base room price synchronization updates only the default plan and preserves calendar overrides', async () => {
+  const originalFindOne = RatePlan.findOne;
+  const saved = [];
+  const plan = {
+    _id: oid('041'),
+    basePrice: 1200,
+    currency: 'INR',
+    save: async function save() { saved.push({ basePrice: this.basePrice, currency: this.currency }); return this; },
+  };
+  RatePlan.findOne = async () => plan;
+  try {
+    await syncDefaultRatePlanPrice({
+      hotel: { _id: oid('042') },
+      roomType: { _id: oid('043'), pricePerNight: 2 },
+    });
+    assert.deepEqual(saved, [{ basePrice: 2, currency: 'INR' }]);
+    assert.equal(plan.basePrice, 2);
+  } finally {
+    RatePlan.findOne = originalFindOne;
   }
 });
 

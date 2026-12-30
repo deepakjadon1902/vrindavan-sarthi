@@ -34,7 +34,7 @@ const {
   processWebhookEventJob,
 } = require('../utils/razorpayWebhook');
 const { reconcileRefundOperation } = require('../utils/refundOperations');
-const { payableAmountForBooking } = require('../utils/bookingPayable');
+const { payableAmountForBooking, rupeesToPaise } = require('../utils/bookingPayable');
 const { findBookingForCustomerPayment } = require('../utils/guestBookingAccess');
 const { validateDharamshalaFeeApproval } = require('../utils/dharamshalaLifecycle');
 const { createDharamshalaFeeSnapshot } = require('../services/refundCalculationService');
@@ -160,6 +160,8 @@ router.post('/razorpay/orders', optionalProtect, async (req, res) => {
 
     const amountRupees = payableAmountForBooking(booking);
     if (!amountRupees) return res.status(400).json({ success: false, message: 'Invalid payable amount' });
+    const amountPaise = rupeesToPaise(amountRupees);
+    if (!amountPaise) return res.status(400).json({ success: false, message: 'Invalid payable amount' });
 
     if (booking.razorpayOrderId) {
       // Never reuse a locally stored Razorpay order until the provider confirms
@@ -171,7 +173,7 @@ router.post('/razorpay/orders', optionalProtect, async (req, res) => {
         return res.status(503).json({ success: false, code: 'PAYMENT_ORDER_VALIDATION_UNAVAILABLE', message: 'We could not validate the existing payment order. Please try again.' });
       }
       if (
-        Number(existingOrder?.amount || 0) !== amountRupees * 100 ||
+        Number(existingOrder?.amount || 0) !== amountPaise ||
         String(existingOrder?.currency || '').toUpperCase() !== 'INR' ||
         ['paid', 'attempted'].includes(String(existingOrder?.status || '').toLowerCase())
       ) {
@@ -188,7 +190,7 @@ router.post('/razorpay/orders', optionalProtect, async (req, res) => {
       method: 'POST',
       path: '/v1/orders',
       body: {
-        amount: amountRupees * 100,
+        amount: amountPaise,
         currency: 'INR',
         receipt: booking.bookingId,
         notes: {
@@ -252,9 +254,13 @@ router.post('/razorpay/verify', optionalProtect, async (req, res) => {
     });
     if (!signatureOk) return res.status(400).json({ success: false, message: 'Razorpay payment signature mismatch' });
 
-    const expectedPaise = payableAmountForBooking(booking) * 100;
+    const expectedPaise = rupeesToPaise(payableAmountForBooking(booking));
     let payment = await razorpayRequest({ path: `/v1/payments/${encodeURIComponent(razorpayPaymentId)}` });
-    if (Number(payment.amount || 0) !== expectedPaise || payment.currency !== 'INR') {
+    if (
+      String(payment.order_id || '') !== String(booking.razorpayOrderId || '') ||
+      Number(payment.amount || 0) !== expectedPaise ||
+      String(payment.currency || '').toUpperCase() !== 'INR'
+    ) {
       return res.status(400).json({ success: false, message: 'Razorpay amount verification failed' });
     }
     if (String(payment.status || '') === 'authorized') {

@@ -414,8 +414,9 @@ const attachHotelStartingPrices = async (hotels) => {
 // Get all active hotels (public)
 router.get('/', async (req, res) => {
   try {
-    // Optimize payload for listing pages (Home/Hotels).
-    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    // The response includes starting prices derived from mutable room types.
+    // Never let a browser/CDN serve an old price during a booking flow.
+    res.set('Cache-Control', 'no-store');
 
     const checkIn = parseDateOnlyToUTC(String(req.query?.checkIn || ''));
     const checkOut = parseDateOnlyToUTC(String(req.query?.checkOut || ''));

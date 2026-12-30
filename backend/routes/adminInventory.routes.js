@@ -11,6 +11,7 @@ const { protect, authorize } = require('../middleware/auth');
 const { parseDateOnlyToUTC, isValidDate, enumerateDatesUTC } = require('../utils/date');
 const { normalizeImageFields } = require('../utils/imageFields');
 const { rejectInvalidObjectId } = require('../utils/security');
+const { ensureDefaultRatePlan, syncDefaultRatePlanPrice } = require('../utils/rateEngine');
 
 const router = express.Router();
 
@@ -303,6 +304,7 @@ router.post('/hotels/:hotelId/room-types', async (req, res) => {
       petsAllowed: Boolean(req.body?.petsAllowed),
       status: normalizeString(req.body?.status) === 'inactive' ? 'inactive' : 'active',
     });
+    await ensureDefaultRatePlan({ hotel, roomType, actor: req.user });
 
     res.status(201).json({ success: true, data: roomType });
   } catch (err) {
@@ -322,7 +324,8 @@ router.put('/room-types/:roomTypeId', async (req, res) => {
     if (typeof req.body?.description !== 'undefined') roomType.description = normalizeString(req.body?.description);
     if (typeof req.body?.images !== 'undefined') roomType.images = normalizeStringArray(body?.images);
     if (typeof req.body?.amenities !== 'undefined') roomType.amenities = normalizeStringArray(req.body?.amenities);
-    if (typeof req.body?.pricePerNight !== 'undefined') {
+    const priceWasChanged = typeof req.body?.pricePerNight !== 'undefined';
+    if (priceWasChanged) {
       const pricePerNight = Number(req.body?.pricePerNight || 0);
       if (!Number.isFinite(pricePerNight) || pricePerNight <= 0) {
         return res.status(400).json({ success: false, message: 'Price per night is required' });
@@ -337,6 +340,7 @@ router.put('/room-types/:roomTypeId', async (req, res) => {
     roomType.createdByUserId = req.user._id;
     roomType.createdByRole = 'admin';
     await roomType.save();
+    if (priceWasChanged) await syncDefaultRatePlanPrice({ hotel: await Hotel.findById(roomType.hotelId).lean(), roomType, actor: req.user });
 
     res.json({ success: true, data: roomType });
   } catch (err) {

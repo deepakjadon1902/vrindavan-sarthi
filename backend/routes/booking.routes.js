@@ -635,7 +635,26 @@ router.post('/room-type', optionalProtect, async (req, res) => {
     const ratePlan = quoteResult.ratePlan;
     const quote = quoteResult.quote;
     const requestedQuoteId = String(req.body?.quoteId || '').trim();
+    const requestedPricingRevision = String(req.body?.pricingRevision || '').trim();
+    const requestedQuoteExpiresAt = String(req.body?.quoteExpiresAt || '').trim();
+    if (requestedQuoteExpiresAt) {
+      const requestedExpiry = new Date(requestedQuoteExpiresAt);
+      if (!Number.isFinite(requestedExpiry.getTime()) || requestedExpiry.getTime() <= Date.now()) {
+        return res.status(409).json({
+          success: false,
+          code: 'QUOTE_EXPIRED_REPRICE_REQUIRED',
+          message: 'Your booking quote has expired. Please review the latest price before continuing.',
+        });
+      }
+    }
     if (requestedQuoteId && requestedQuoteId !== quote.quoteId) {
+      return res.status(409).json({
+        success: false,
+        code: 'QUOTE_CHANGED_REVIEW_REQUIRED',
+        message: 'The room price changed. Please review the updated quote before continuing.',
+      });
+    }
+    if (requestedPricingRevision && requestedPricingRevision !== quote.pricingRevision) {
       return res.status(409).json({
         success: false,
         code: 'QUOTE_CHANGED_REVIEW_REQUIRED',
@@ -645,6 +664,7 @@ router.post('/room-type', optionalProtect, async (req, res) => {
     const { baseAmount, taxPercent, taxAmount } = money;
     const pricingSnapshot = {
       quoteId: quote.quoteId,
+      pricingRevision: quote.pricingRevision,
       quotedAt: quote.quotedAt,
       quoteExpiresAt: quote.quoteExpiresAt,
       currency: quote.currency || 'INR',

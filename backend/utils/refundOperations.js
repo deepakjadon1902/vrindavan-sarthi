@@ -7,6 +7,7 @@ const { createQueue } = require('../queues/factory');
 const { QUEUE_NAMES, JOB_NAMES } = require('../queues/names');
 const { getBackoffBaseMs } = require('../config/redis');
 const { razorpayRequest } = require('./razorpay');
+const { rupeesToPaise } = require('./bookingPayable');
 
 const PROCESSING_STALE_MS = 15 * 60 * 1000;
 const REFUND_JOB_ATTEMPTS = 3;
@@ -302,7 +303,7 @@ const executeProviderRefund = async (operation) => {
     method: 'POST',
     path: `/v1/payments/${encodeURIComponent(operation.paymentId)}/refund`,
     body: {
-      amount: operation.requestedAmount * 100,
+      amount: rupeesToPaise(operation.requestedAmount),
       speed: 'normal',
       receipt: `refund-${String(operation._id).slice(-16)}`,
       notes: {

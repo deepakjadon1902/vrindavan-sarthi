@@ -35,6 +35,7 @@ const acceptedPropertyTermsSchema = new mongoose.Schema(
 const pricingSnapshotSchema = new mongoose.Schema(
   {
     quoteId: String,
+    pricingRevision: String,
     quotedAt: Date,
     quoteExpiresAt: Date,
     currency: { type: String, default: 'INR' },

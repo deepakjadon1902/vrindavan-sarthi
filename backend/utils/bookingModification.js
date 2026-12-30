@@ -10,6 +10,7 @@ const RoomUnitBookingDay = require('../models/RoomUnitBookingDay');
 const { parseDateOnlyToUTC, isValidDate, enumerateDatesUTC } = require('./date');
 const { isLodgingBooking } = require('./reservationLifecycle');
 const { createBookingQuote } = require('./rateEngine');
+const { rupeesToPaise } = require('./bookingPayable');
 const {
   getRazorpayConfig,
   verifyPaymentSignature,
@@ -539,7 +540,7 @@ const createRazorpayOrderForModification = async (modification, booking) => {
     method: 'POST',
     path: '/v1/orders',
     body: {
-      amount: amount * 100,
+      amount: rupeesToPaise(amount),
       currency: 'INR',
       receipt: `mod-${String(modification._id).slice(-20)}`,
       notes: {
@@ -786,9 +787,13 @@ const verifyModificationPayment = async ({ bookingId, actor, body }) => {
   });
   if (!signatureOk) throw httpError('Razorpay payment signature mismatch', 400);
 
-  const expectedPaise = Math.round(Number(modification.differenceAmount || 0)) * 100;
+  const expectedPaise = rupeesToPaise(Number(modification.differenceAmount || 0));
   let payment = await razorpayRequest({ path: `/v1/payments/${encodeURIComponent(razorpayPaymentId)}` });
-  if (Number(payment.amount || 0) !== expectedPaise || payment.currency !== 'INR') {
+  if (
+    String(payment.order_id || '') !== String(modification.razorpayOrderId || '') ||
+    Number(payment.amount || 0) !== expectedPaise ||
+    String(payment.currency || '').toUpperCase() !== 'INR'
+  ) {
     throw httpError('Razorpay amount verification failed', 400);
   }
   if (String(payment.status || '') === 'authorized') {

@@ -33,20 +33,6 @@ router.param('id', (req, res, next, value) => {
   next();
 });
 
-const memCache = new Map();
-const getMemCache = (key) => {
-  const hit = memCache.get(key);
-  if (!hit) return null;
-  if (Date.now() > hit.expiresAt) {
-    memCache.delete(key);
-    return null;
-  }
-  return hit.value;
-};
-const setMemCache = (key, value, ttlMs) => {
-  memCache.set(key, { value, expiresAt: Date.now() + ttlMs });
-};
-
 const isDharamshalaHotel = (hotel) => String(hotel?.propertyType || '').toLowerCase() === 'dharamshala';
 
 const hidePublicDharamshalaRoomContribution = (roomType, hotel) => {
@@ -192,7 +178,9 @@ const enrichRoomType = async ({ roomType, hotel, checkIn, checkOut }) => {
 // Optional query: ?checkIn=YYYY-MM-DD&checkOut=YYYY-MM-DD (returns totalCount/availableCount)
 router.get('/', async (req, res) => {
   try {
-    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    // Prices are mutable partner/admin data. Do not serve stale room prices
+    // from browser/CDN or this process while a booking is being prepared.
+    res.set('Cache-Control', 'no-store');
 
     const checkIn = parseDateOnlyToUTC(String(req.query?.checkIn || ''));
     const checkOut = parseDateOnlyToUTC(String(req.query?.checkOut || ''));
@@ -207,10 +195,6 @@ router.get('/', async (req, res) => {
 
     // Fast path for Rooms page (no date filters): single aggregation instead of multiple round trips.
     if (!withAvailability) {
-      const cacheKey = q ? '' : `rt:noAvail:${skip}:${limit}`;
-      const cached = cacheKey ? getMemCache(cacheKey) : null;
-      if (cached) return res.json({ success: true, data: cached });
-
       const data = await RoomType.aggregate([
         { $match: { status: 'active' } },
         { $sort: { createdAt: -1 } },
@@ -307,7 +291,6 @@ router.get('/', async (req, res) => {
         hidePublicDharamshalaRoomContribution(rt);
       }
 
-      if (cacheKey) setMemCache(cacheKey, data, 30_000);
       return res.json({ success: true, data });
     }
 
@@ -327,10 +310,6 @@ router.get('/', async (req, res) => {
 
     const hotelById = new Map(hotels.map((h) => [String(h._id), h]));
     const hotelIds = hotels.map((h) => h._id);
-
-    const availCacheKey = `rt:avail:${checkIn.toISOString()}:${checkOut.toISOString()}:${skip}:${limit}`;
-    const cachedAvail = getMemCache(availCacheKey);
-    if (cachedAvail) return res.json({ success: true, data: cachedAvail });
 
     const roomTypes = await RoomType.find({ hotelId: { $in: hotelIds }, status: 'active' })
       .sort({ createdAt: -1 })
@@ -449,7 +428,6 @@ router.get('/', async (req, res) => {
       })
       .filter(Boolean);
 
-    setMemCache(availCacheKey, data, 20_000);
     res.json({ success: true, data });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -565,7 +543,7 @@ router.get('/:id/room-availability', async (req, res) => {
 // Query: ?from=YYYY-MM-DD&to=YYYY-MM-DD (max 90 days)
 router.get('/:id/calendar', async (req, res) => {
   try {
-    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=300');
+    res.set('Cache-Control', 'no-store');
 
     const roomType = await RoomType.findById(req.params.id)
       .select('_id hotelId status')

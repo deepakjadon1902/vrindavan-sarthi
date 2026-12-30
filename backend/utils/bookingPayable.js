@@ -9,9 +9,17 @@ const payableAmountForBooking = (booking) => {
   )));
 };
 
-const expectedBookingAmountPaise = (booking) => payableAmountForBooking(booking) * 100;
+const rupeesToPaise = (amount) => {
+  const rupees = Number(amount);
+  if (!Number.isFinite(rupees) || rupees < 0) return 0;
+  const paise = Math.round(rupees * 100);
+  return Number.isSafeInteger(paise) ? paise : 0;
+};
+
+const expectedBookingAmountPaise = (booking) => rupeesToPaise(payableAmountForBooking(booking));
 
 module.exports = {
   expectedBookingAmountPaise,
   payableAmountForBooking,
+  rupeesToPaise,
 };

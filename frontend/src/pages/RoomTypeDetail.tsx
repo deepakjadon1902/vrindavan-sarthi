@@ -134,6 +134,38 @@ const RoomTypeDetail = () => {
   const [booked, setBooked] = useState(false);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [availabilityCalendar, setAvailabilityCalendar] = useState<any[] | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState('');
+  const quoteReqSeq = useRef(0);
+
+  const refreshRoomDetails = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
+    if (!id) return;
+    const cached = getPrefetchedDetail('roomTypes', id) || getCachedListingItem('roomTypes', id);
+    if (!silent) {
+      if (cached) {
+        setData((prev) => prev || cached);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+    }
+    const seq = (reqSeq.current += 1);
+    try {
+      const params: any = {};
+      if (checkIn && checkOut) { params.checkIn = checkIn; params.checkOut = checkOut; }
+      const res = await api.get(`/room-types/${id}`, { params });
+      if (reqSeq.current !== seq) return;
+      setData(res.data?.data || null);
+    } catch (e: any) {
+      if (reqSeq.current !== seq) return;
+      if (!silent) {
+        toast.error(e?.response?.data?.message || 'Failed to load room type');
+        setData(cached || null);
+      }
+    } finally {
+      if (!silent && reqSeq.current === seq) setLoading(false);
+    }
+  }, [checkIn, checkOut, id]);
 
   const draftKey = id ? `vvs-booking-draft:${id}` : '';
   const clearDraft = useCallback(() => {
@@ -194,33 +226,30 @@ const RoomTypeDetail = () => {
 
   useEffect(() => {
     if (!id) return;
-    const cached = getPrefetchedDetail('roomTypes', id) || getCachedListingItem('roomTypes', id);
-    if (cached) {
-      setData((prev) => prev || cached);
-      setLoading(false);
-    } else {
-      setLoading(true);
-    }
-    const seq = (reqSeq.current += 1);
-    const run = async () => {
-      try {
-        const params: any = {};
-        if (checkIn && checkOut) { params.checkIn = checkIn; params.checkOut = checkOut; }
-        const res = await api.get(`/room-types/${id}`, { params });
-        if (reqSeq.current !== seq) return;
-        setData(res.data?.data || null);
-      } catch (e: any) {
-        if (reqSeq.current !== seq) return;
-        toast.error(e?.response?.data?.message || 'Failed to load room type');
-        setData(cached || null);
-      } finally {
-        if (reqSeq.current === seq) {
-          setLoading(false);
-        }
+    void refreshRoomDetails();
+  }, [id, refreshRoomDetails]);
+
+  // Revalidate the open detail screen without resetting dates, guest fields or
+  // the draft. This keeps customer-facing prices bounded to a few seconds
+  // after an authorized admin/partner change, including Android resume.
+  useEffect(() => {
+    if (!id) return;
+    const refreshIfActive = () => {
+      if (document.visibilityState === 'visible' && networkState === 'online') {
+        void refreshRoomDetails({ silent: true });
       }
     };
-    void run();
-  }, [id, checkIn, checkOut]);
+    const interval = window.setInterval(refreshIfActive, 2000);
+    window.addEventListener('focus', refreshIfActive);
+    window.addEventListener('online', refreshIfActive);
+    document.addEventListener('visibilitychange', refreshIfActive);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshIfActive);
+      window.removeEventListener('online', refreshIfActive);
+      document.removeEventListener('visibilitychange', refreshIfActive);
+    };
+  }, [id, networkState, refreshRoomDetails]);
 
   useEffect(() => {
     if (!id || !checkIn || !checkOut) {
@@ -252,6 +281,65 @@ const RoomTypeDetail = () => {
   const whatsappMessage = `Radhe Radhe, I want to book ${hotel?.name || 'this property'}${roomType?.name ? ` - ${roomType.name}` : ''}${hotel?.location ? ` in ${hotel.location}` : ''}. Please share availability and price.`;
   const propertyTerms = normalizePropertyTerms(hotel?.propertyTerms);
   const mustAcceptPropertyTerms = propertyTerms.isActive && hasPropertyTermsText(propertyTerms);
+
+  const refreshQuote = useCallback(async () => {
+    const shouldQuote = Boolean(
+      id && hotel?._id && roomType?._id && canShowRoomPrices && checkIn && checkOut && paymentOption && networkState === 'online'
+    );
+    if (!shouldQuote) {
+      setQuoteLoading(false);
+      setServerQuote(null);
+      setQuoteError(networkState !== 'online' && canShowRoomPrices
+        ? 'Unable to verify the latest price. Please reconnect and try again.'
+        : '');
+      return;
+    }
+
+    const seq = (quoteReqSeq.current += 1);
+    setQuoteLoading(true);
+    setQuoteError('');
+    try {
+      const res = await api.post('/rates/quote', {
+        hotelId: hotel._id,
+        roomTypeId: roomType._id,
+        checkIn,
+        checkOut,
+        roomQuantity,
+        adults: totalAdults,
+        children: totalChildren,
+        paymentOption,
+        hasPet: false,
+      });
+      if (quoteReqSeq.current !== seq) return;
+      const quote = res.data?.data;
+      if (!quote || !Number.isFinite(Number(quote.totalAmount))) throw new Error('quote_unavailable');
+      setServerQuote(quote);
+    } catch {
+      if (quoteReqSeq.current !== seq) return;
+      setServerQuote(null);
+      setQuoteError('Unable to verify the latest price. Please reconnect and try again.');
+    } finally {
+      if (quoteReqSeq.current === seq) setQuoteLoading(false);
+    }
+  }, [canShowRoomPrices, checkIn, checkOut, hotel?._id, id, networkState, paymentOption, roomQuantity, roomType?._id, totalAdults, totalChildren]);
+
+  useEffect(() => {
+    if (!id) return;
+    void refreshQuote();
+    const refreshIfActive = () => {
+      if (document.visibilityState === 'visible') void refreshQuote();
+    };
+    const interval = window.setInterval(refreshIfActive, 2000);
+    window.addEventListener('focus', refreshIfActive);
+    window.addEventListener('online', refreshIfActive);
+    document.addEventListener('visibilitychange', refreshIfActive);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshIfActive);
+      window.removeEventListener('online', refreshIfActive);
+      document.removeEventListener('visibilitychange', refreshIfActive);
+    };
+  }, [id, refreshQuote]);
 
   useEffect(() => {
     setPropertyTermsAccepted(false);
@@ -468,6 +556,8 @@ const RoomTypeDetail = () => {
     if (isStartingPayment) {
       return isDharamshala ? 'Submitting request...' : 'Opening payment gateway...';
     }
+    if (canShowRoomPrices && quoteLoading) return 'Verifying latest price...';
+    if (canShowRoomPrices && quoteError) return 'Reconnect to verify price';
     if (isDharamshala) {
       return 'Submit Free Room Request';
     }
@@ -529,6 +619,8 @@ const RoomTypeDetail = () => {
       paymentProvider: 'razorpay',
       paymentOption: effectivePaymentOption,
       quoteId: quoteOverride?.quoteId || activeQuote?.quoteId || serverQuote?.quoteId,
+      pricingRevision: quoteOverride?.pricingRevision || activeQuote?.pricingRevision || serverQuote?.pricingRevision,
+      quoteExpiresAt: quoteOverride?.quoteExpiresAt || activeQuote?.quoteExpiresAt || serverQuote?.quoteExpiresAt,
       propertyTermsAccepted,
       acceptedPropertyTermsVersion: propertyTerms.currentVersion,
       idempotencyKey: bookingAttemptKey.current,
@@ -558,6 +650,7 @@ const RoomTypeDetail = () => {
     let pendingRazorpayBookingId = '';
     let pendingGuestAccessToken = '';
     let bookingQuote: any = null;
+    let quotationVerified = isDharamshala || !canShowRoomPrices;
     try {
       if (canShowRoomPrices && !isDharamshala) {
         const quoteRes = await api.post('/rates/quote', {
@@ -582,6 +675,7 @@ const RoomTypeDetail = () => {
           toast.message('The room price was updated. Review the new total and continue again.');
           return;
         }
+        quotationVerified = true;
       }
       const bookingResult = await createRoomTypeBooking(buildBookingPayload(bookingQuote));
       if (!bookingResult.success || !bookingResult.data?.id) {
@@ -701,7 +795,9 @@ const RoomTypeDetail = () => {
           // Keep the original startup error visible to the customer.
         }
       }
-      toast.error(err?.response?.data?.message || err?.message || 'Unable to start Razorpay payment');
+      toast.error(!quotationVerified
+        ? 'Unable to verify the latest price. Please reconnect and try again.'
+        : (err?.response?.data?.message || err?.message || 'Unable to start Razorpay payment'));
       setIsStartingPayment(false);
     }
   };
@@ -1176,7 +1272,7 @@ const RoomTypeDetail = () => {
                     ) : !isFullyBookedSelectedDates ? (
                       <button
                         onClick={startRazorpayPayment}
-                        disabled={isStartingPayment || (mustAcceptPropertyTerms && !propertyTermsAccepted) || isRequestedQuantityUnavailable}
+                        disabled={isStartingPayment || (canShowRoomPrices && (!activeQuote || quoteLoading || Boolean(quoteError))) || (mustAcceptPropertyTerms && !propertyTermsAccepted) || isRequestedQuantityUnavailable}
                         className="btn-emerald min-h-[52px] w-full rounded-xl px-4 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50 shadow-sm"
                       >
                         {getPrimaryButtonText()}
@@ -1186,7 +1282,7 @@ const RoomTypeDetail = () => {
                         <button type="button" onClick={() => void loadAvailabilityCalendar()} className="w-full rounded-xl border border-gray-200 bg-white py-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50">
                           Recheck availability
                         </button>
-                        <button onClick={startRazorpayPayment} disabled={isStartingPayment || (mustAcceptPropertyTerms && !propertyTermsAccepted) || isRequestedQuantityUnavailable} className="btn-emerald min-h-[52px] w-full rounded-xl px-4 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50 shadow-sm">
+                        <button onClick={startRazorpayPayment} disabled={isStartingPayment || (canShowRoomPrices && (!activeQuote || quoteLoading || Boolean(quoteError))) || (mustAcceptPropertyTerms && !propertyTermsAccepted) || isRequestedQuantityUnavailable} className="btn-emerald min-h-[52px] w-full rounded-xl px-4 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50 shadow-sm">
                           {getPrimaryButtonText()}
                         </button>
                       </div>
