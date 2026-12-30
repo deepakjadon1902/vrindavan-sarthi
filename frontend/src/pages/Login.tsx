@@ -9,7 +9,6 @@ import { toast } from 'sonner';
 import templeImg from '@/assets/images/temple-about.jpg';
 import PasswordInput from '@/components/shared/PasswordInput';
 import { ensureGoogleSignInReady, startGoogleSignIn } from '@/lib/oauth';
-import { ANDROID_OAUTH_CONFIG } from '@/lib/androidOAuthRuntimeConfig';
 
 type StaffLoginRole = 'admin' | 'partner';
 
@@ -262,12 +261,6 @@ const Login = () => {
 
           {(!isStaffLogin || (isAndroid && loginRole === 'partner' && roleParam !== 'admin')) && (
             <>
-              {isAndroid && !ANDROID_OAUTH_CONFIG.enabled ? (
-                <div role="status" className="mb-6 rounded-xl border border-brand-gold/30 bg-brand-gold/10 px-4 py-3 font-body text-sm text-muted-foreground">
-                  {isStaffLogin ? 'Use your partner password while Google sign-in is unavailable.' : 'Use a one-time code or password while Google sign-in is unavailable.'}
-                </div>
-              ) : (
-                <>
                   <button
                     type="button"
                     onClick={handleGoogle}
@@ -283,8 +276,6 @@ const Login = () => {
                     <span className="font-body text-xs text-muted-foreground">OR</span>
                     <div className="flex-1 h-px bg-border" />
                   </div>
-                </>
-              )}
             </>
           )}
 

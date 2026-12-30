@@ -136,7 +136,13 @@ const RoomTypeDetail = () => {
   const [availabilityCalendar, setAvailabilityCalendar] = useState<any[] | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState('');
+  const [quoteStatus, setQuoteStatus] = useState<'idle' | 'loading' | 'ready' | 'refreshing' | 'expired' | 'error'>('idle');
+  const [quoteNeedsAcceptance, setQuoteNeedsAcceptance] = useState(false);
   const quoteReqSeq = useRef(0);
+  const quoteInFlight = useRef<{ key: string; controller: AbortController; promise: Promise<void> } | null>(null);
+  const quoteSnapshot = useRef<{ key: string; quoteId: string; pricingRevision: string; total: number } | null>(null);
+  const serverQuoteRef = useRef<any | null>(null);
+  serverQuoteRef.current = serverQuote;
 
   const refreshRoomDetails = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     if (!id) return;
@@ -230,8 +236,8 @@ const RoomTypeDetail = () => {
   }, [id, refreshRoomDetails]);
 
   // Revalidate the open detail screen without resetting dates, guest fields or
-  // the draft. This keeps customer-facing prices bounded to a few seconds
-  // after an authorized admin/partner change, including Android resume.
+  // the draft. This keeps customer-facing prices bounded after an authorized
+  // admin/partner change, including Android resume, without a tight request loop.
   useEffect(() => {
     if (!id) return;
     const refreshIfActive = () => {
@@ -239,7 +245,7 @@ const RoomTypeDetail = () => {
         void refreshRoomDetails({ silent: true });
       }
     };
-    const interval = window.setInterval(refreshIfActive, 2000);
+    const interval = window.setInterval(refreshIfActive, 5000);
     window.addEventListener('focus', refreshIfActive);
     window.addEventListener('online', refreshIfActive);
     document.addEventListener('visibilitychange', refreshIfActive);
@@ -277,69 +283,125 @@ const RoomTypeDetail = () => {
   const showPrices = hotel?.showPrices !== false;
   const roomHasPublishedPrice = Number(roomType?.pricePerNight || 0) > 0;
   const canShowRoomPrices = showPrices && !isDharamshala && roomHasPublishedPrice;
+  const effectivePaymentOption = isDharamshala ? 'full_100' : paymentOption;
   const supportDigits = supportPhone.replace(/\D/g, '');
   const whatsappMessage = `Radhe Radhe, I want to book ${hotel?.name || 'this property'}${roomType?.name ? ` - ${roomType.name}` : ''}${hotel?.location ? ` in ${hotel.location}` : ''}. Please share availability and price.`;
   const propertyTerms = normalizePropertyTerms(hotel?.propertyTerms);
   const mustAcceptPropertyTerms = propertyTerms.isActive && hasPropertyTermsText(propertyTerms);
 
-  const refreshQuote = useCallback(async () => {
+  const quoteInputKey = [
+    id,
+    hotel?._id,
+    roomType?._id,
+    checkIn,
+    checkOut,
+    roomQuantity,
+    totalAdults,
+    totalChildren,
+    effectivePaymentOption,
+  ].map((value) => String(value || '')).join('|');
+
+  const refreshQuote = useCallback(async ({ background = false } = {}) => {
     const shouldQuote = Boolean(
-      id && hotel?._id && roomType?._id && canShowRoomPrices && checkIn && checkOut && paymentOption && networkState === 'online'
+      id && hotel?._id && roomType?._id && canShowRoomPrices && checkIn && checkOut && effectivePaymentOption && networkState === 'online'
     );
     if (!shouldQuote) {
+      if (quoteInFlight.current) quoteInFlight.current.controller.abort();
       setQuoteLoading(false);
-      setServerQuote(null);
+      setQuoteStatus(networkState !== 'online' && canShowRoomPrices ? 'error' : 'idle');
       setQuoteError(networkState !== 'online' && canShowRoomPrices
         ? 'Unable to verify the latest price. Please reconnect and try again.'
         : '');
       return;
     }
 
+    const requestKey = quoteInputKey;
+    const existing = quoteInFlight.current;
+    if (existing?.key === requestKey) return existing.promise;
+    if (existing) existing.controller.abort();
+
+    const controller = new AbortController();
     const seq = (quoteReqSeq.current += 1);
-    setQuoteLoading(true);
-    setQuoteError('');
-    try {
-      const res = await api.post('/rates/quote', {
-        hotelId: hotel._id,
-        roomTypeId: roomType._id,
-        checkIn,
-        checkOut,
-        roomQuantity,
-        adults: totalAdults,
-        children: totalChildren,
-        paymentOption,
-        hasPet: false,
-      });
-      if (quoteReqSeq.current !== seq) return;
-      const quote = res.data?.data;
-      if (!quote || !Number.isFinite(Number(quote.totalAmount))) throw new Error('quote_unavailable');
-      setServerQuote(quote);
-    } catch {
-      if (quoteReqSeq.current !== seq) return;
-      setServerQuote(null);
-      setQuoteError('Unable to verify the latest price. Please reconnect and try again.');
-    } finally {
-      if (quoteReqSeq.current === seq) setQuoteLoading(false);
+    const hasExistingQuote = Boolean(serverQuoteRef.current && quoteSnapshot.current?.key === requestKey);
+    if (!background || !hasExistingQuote) {
+      setQuoteLoading(true);
+      setQuoteStatus('loading');
+    } else {
+      setQuoteStatus('refreshing');
     }
-  }, [canShowRoomPrices, checkIn, checkOut, hotel?._id, id, networkState, paymentOption, roomQuantity, roomType?._id, totalAdults, totalChildren]);
+    setQuoteError('');
+
+    const promise = (async () => {
+      try {
+        const res = await api.post('/rates/quote', {
+          hotelId: hotel._id,
+          roomTypeId: roomType._id,
+          checkIn,
+          checkOut,
+          roomQuantity,
+          adults: totalAdults,
+          children: totalChildren,
+          paymentOption: effectivePaymentOption,
+          hasPet: false,
+        }, { signal: controller.signal, timeout: 12_000 });
+        if (quoteReqSeq.current !== seq || controller.signal.aborted) return;
+        const quote = res.data?.data;
+        if (!quote || !Number.isFinite(Number(quote.totalAmount))) throw new Error('quote_unavailable');
+
+        const nextSnapshot = {
+          key: requestKey,
+          quoteId: String(quote.quoteId || ''),
+          pricingRevision: String(quote.pricingRevision || ''),
+          total: Math.round(Number(quote.totalAmount)),
+        };
+        const previous = quoteSnapshot.current;
+        const changed = Boolean(
+          previous && previous.key === requestKey &&
+          (previous.total !== nextSnapshot.total || previous.pricingRevision !== nextSnapshot.pricingRevision)
+        );
+        quoteSnapshot.current = nextSnapshot;
+        setServerQuote(quote);
+        if (changed) setQuoteNeedsAcceptance(true);
+        setQuoteError('');
+        setQuoteLoading(false);
+        setQuoteStatus('ready');
+      } catch (error) {
+        if (quoteReqSeq.current !== seq || controller.signal.aborted) return;
+        const hasUsableQuote = Boolean(serverQuoteRef.current && quoteSnapshot.current?.key === requestKey);
+        setQuoteLoading(false);
+        setQuoteStatus(hasUsableQuote ? 'ready' : 'error');
+        setQuoteError('Unable to verify the latest price. Please reconnect and try again.');
+      } finally {
+        if (quoteInFlight.current?.key === requestKey) quoteInFlight.current = null;
+      }
+    })();
+    quoteInFlight.current = { key: requestKey, controller, promise };
+    return promise;
+  }, [canShowRoomPrices, checkIn, checkOut, effectivePaymentOption, hotel?._id, id, networkState, quoteInputKey, roomQuantity, roomType?._id, totalAdults, totalChildren]);
 
   useEffect(() => {
     if (!id) return;
-    void refreshQuote();
+    void refreshQuote({ background: false });
     const refreshIfActive = () => {
-      if (document.visibilityState === 'visible') void refreshQuote();
+      if (document.visibilityState === 'visible' && networkState === 'online') void refreshQuote({ background: true });
     };
-    const interval = window.setInterval(refreshIfActive, 2000);
+    const interval = window.setInterval(refreshIfActive, 5000);
     window.addEventListener('focus', refreshIfActive);
     window.addEventListener('online', refreshIfActive);
     document.addEventListener('visibilitychange', refreshIfActive);
     return () => {
       window.clearInterval(interval);
+      if (quoteInFlight.current) quoteInFlight.current.controller.abort();
+      quoteReqSeq.current += 1;
       window.removeEventListener('focus', refreshIfActive);
       window.removeEventListener('online', refreshIfActive);
       document.removeEventListener('visibilitychange', refreshIfActive);
     };
-  }, [id, refreshQuote]);
+  }, [id, networkState, refreshQuote]);
+
+  useEffect(() => {
+    setQuoteNeedsAcceptance(false);
+  }, [quoteInputKey]);
 
   useEffect(() => {
     setPropertyTermsAccepted(false);
@@ -474,7 +536,6 @@ const RoomTypeDetail = () => {
   }
 
   const nights = checkIn && checkOut ? Math.max(1, Math.ceil((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000)) : 1;
-  const effectivePaymentOption = isDharamshala ? 'full_100' : paymentOption;
   const quoteMatchesSelection = Boolean(
     serverQuote &&
     String(serverQuote.checkIn || '').slice(0, 10) === checkIn &&
@@ -516,6 +577,14 @@ const RoomTypeDetail = () => {
       : [];
   const isFullyBookedSelectedDates = Boolean(checkIn && checkOut && availableCount !== null && availableCount <= 0);
   const isRequestedQuantityUnavailable = Boolean(checkIn && checkOut && availableCount !== null && roomQuantity > availableCount);
+  const bookingActionDisabled = Boolean(
+    isStartingPayment ||
+    booked ||
+    isRequestSubmitted ||
+    isRequestedQuantityUnavailable ||
+    (mustAcceptPropertyTerms && !propertyTermsAccepted) ||
+    (canShowRoomPrices && (!activeQuote || quoteStatus === 'loading' || quoteStatus === 'error' || quoteStatus === 'expired'))
+  );
   const checkInAvailability = checkIn ? availabilityByDate.get(checkIn) : undefined;
   const checkOutAvailability = checkOut ? availabilityByDate.get(checkOut) : undefined;
   const visibleCalendarDays = availabilityCalendar || [];
@@ -556,8 +625,9 @@ const RoomTypeDetail = () => {
     if (isStartingPayment) {
       return isDharamshala ? 'Submitting request...' : 'Opening payment gateway...';
     }
-    if (canShowRoomPrices && quoteLoading) return 'Verifying latest price...';
-    if (canShowRoomPrices && quoteError) return 'Reconnect to verify price';
+    if (canShowRoomPrices && quoteNeedsAcceptance) return 'Review updated total';
+    if (canShowRoomPrices && quoteLoading && !activeQuote) return 'Verifying latest price...';
+    if (canShowRoomPrices && quoteError && !activeQuote) return 'Reconnect to verify price';
     if (isDharamshala) {
       return 'Submit Free Room Request';
     }
@@ -636,6 +706,11 @@ const RoomTypeDetail = () => {
     }
     const ok = validateBookingForm();
     if (!ok) return;
+    if (canShowRoomPrices && quoteNeedsAcceptance) {
+      setQuoteNeedsAcceptance(false);
+      toast.message('The latest price is shown above. Continue again to accept this updated total.');
+      return;
+    }
     if (!showPrices && !isDharamshala) {
       toast.error('Prices are not published for this room. Please book by call or WhatsApp.');
       return;
@@ -670,11 +745,22 @@ const RoomTypeDetail = () => {
         }
         const displayedTotal = Math.round(total);
         setServerQuote(bookingQuote);
+        quoteSnapshot.current = {
+          key: quoteInputKey,
+          quoteId: String(bookingQuote.quoteId || ''),
+          pricingRevision: String(bookingQuote.pricingRevision || ''),
+          total: Math.round(Number(bookingQuote.totalAmount)),
+        };
+        setQuoteLoading(false);
+        setQuoteError('');
+        setQuoteStatus('ready');
         if (Math.round(Number(bookingQuote.totalAmount)) !== displayedTotal) {
           setIsStartingPayment(false);
+          setQuoteNeedsAcceptance(true);
           toast.message('The room price was updated. Review the new total and continue again.');
           return;
         }
+        setQuoteNeedsAcceptance(false);
         quotationVerified = true;
       }
       const bookingResult = await createRoomTypeBooking(buildBookingPayload(bookingQuote));
@@ -1272,7 +1358,7 @@ const RoomTypeDetail = () => {
                     ) : !isFullyBookedSelectedDates ? (
                       <button
                         onClick={startRazorpayPayment}
-                        disabled={isStartingPayment || (canShowRoomPrices && (!activeQuote || quoteLoading || Boolean(quoteError))) || (mustAcceptPropertyTerms && !propertyTermsAccepted) || isRequestedQuantityUnavailable}
+                        disabled={bookingActionDisabled}
                         className="btn-emerald min-h-[52px] w-full rounded-xl px-4 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50 shadow-sm"
                       >
                         {getPrimaryButtonText()}
@@ -1282,7 +1368,7 @@ const RoomTypeDetail = () => {
                         <button type="button" onClick={() => void loadAvailabilityCalendar()} className="w-full rounded-xl border border-gray-200 bg-white py-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50">
                           Recheck availability
                         </button>
-                        <button onClick={startRazorpayPayment} disabled={isStartingPayment || (canShowRoomPrices && (!activeQuote || quoteLoading || Boolean(quoteError))) || (mustAcceptPropertyTerms && !propertyTermsAccepted) || isRequestedQuantityUnavailable} className="btn-emerald min-h-[52px] w-full rounded-xl px-4 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50 shadow-sm">
+                        <button onClick={startRazorpayPayment} disabled={bookingActionDisabled} className="btn-emerald min-h-[52px] w-full rounded-xl px-4 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50 shadow-sm">
                           {getPrimaryButtonText()}
                         </button>
                       </div>
@@ -1318,17 +1404,11 @@ const RoomTypeDetail = () => {
           </div>
           <button
             type="button"
-            onClick={() => {
-              const el = document.getElementById('booking-form-section');
-              if (el) {
-                el.scrollIntoView({ behavior: 'smooth' });
-              } else {
-                startRazorpayPayment();
-              }
-            }}
-            className="btn-emerald min-h-[52px] px-5 text-sm font-bold shadow-sm"
+            onClick={startRazorpayPayment}
+            disabled={bookingActionDisabled}
+            className="btn-emerald min-h-[52px] px-5 text-sm font-bold shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {booked ? 'Track Status' : isDharamshala ? 'Request Room' : 'Book Room'}
+            {booked ? 'Track Status' : getPrimaryButtonText()}
           </button>
         </div>
 

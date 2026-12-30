@@ -17,8 +17,10 @@ never put credentials in source control:
   `/api/auth/google/v2/callback`, registered with the same Google OAuth client.
 - `GOOGLE_OAUTH_V2_WEB_CALLBACK_URL`: fixed HTTPS website URL ending in
   `/auth/google/callback`.
-- `GOOGLE_OAUTH_ANDROID_CALLBACK_URL`: optional until the Android App Link is
-  ready. When configured, it must be one absolute HTTPS URL with a DNS hostname
+- `GOOGLE_OAUTH_ANDROID_CALLBACK_URL`: required for the Android V2 build. The
+  current configured App Link callback is
+  `https://vrindavansarthi.in/auth/android/callback.html`. It must be one
+  absolute HTTPS URL with a DNS hostname
   and a non-root callback path. It rejects credentials, query strings,
   fragments, non-default ports, localhost, IP literals, whitespace,
   backslashes, and encoded path separators. The complete URL is the exact
@@ -50,6 +52,7 @@ GOOGLE_OAUTH_V2_CALLBACK_URI=https://www.vrindavansarthi.com/api/auth/google/v2/
 GOOGLE_OAUTH_V2_WEB_CALLBACK_URL=https://www.vrindavansarthi.com/auth/google/callback
 FRONTEND_BASE_URL=https://www.vrindavansarthi.com
 CORS_ORIGINS=https://www.vrindavansarthi.in,https://www.vrindavansarthi.com
+GOOGLE_OAUTH_ANDROID_CALLBACK_URL=https://vrindavansarthi.in/auth/android/callback.html
 ```
 
 If other approved production origins are required by existing clients, retain
@@ -108,7 +111,7 @@ continues to exchange with HTTPS POST JSON
 `{ "client": "web", "code": "…", "code_verifier": "…" }` at
 `/api/auth/google/v2/exchange`. Website behavior is unchanged.
 
-## Android contract (backend support only)
+## Android contract
 
 Android starts `GET /api/auth/google/v2/start` with:
 

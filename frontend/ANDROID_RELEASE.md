@@ -61,16 +61,26 @@ The plugin's preference file is excluded from both legacy Android backup and And
 
 The client generates a 32-byte cryptographic PKCE verifier and computes its S256 challenge. It separately generates `client_transaction_id` from 32 cryptographic random bytes. One secure-storage record binds the verifier, transaction ID, internal redirect path, expiry and (after callback) handoff code. The initial transaction expires after five minutes; after a callback arrives, the local handoff record expires within the backend's two-minute handoff window. A valid pending transaction is not silently replaced. The client starts `GET /api/auth/google/v2/start` with `client=android`, S256 challenge fields and the transaction ID. It exchanges by HTTPS POST to `/api/auth/google/v2/exchange` with `client`, `code`, `client_transaction_id` and `code_verifier`. The JWT is accepted only from the HTTPS exchange response body and then passed through the existing auth-store `/auth/me` validation. If the user closes the browser without a provider callback, no session is created; the local transaction expires within five minutes and is cleared when the next sign-in attempt checks secure storage. A Browser open failure clears the newly stored transaction immediately.
 
-### App Link enablement is deliberately disabled by default
+### App Link enablement and release configuration
 
-No production callback domain or path is configured in source. Until the app owner confirms domain control and the exact callback path, leave `VITE_ANDROID_OAUTH_CALLBACK_URL` and `VITE_ANDROID_OAUTH_APP_LINK_VERIFIED` unset. Native Google sign-in then fails closed with a safe unavailable message; it never falls back to the legacy JWT-bearing custom-scheme route. Website Google OAuth, email/password, registration and OTP behavior remain on their existing paths.
+The current Android intent filter and public association use the `.in` callback
+host and `/auth/android/callback.html` path. The local ignored
+`.env.android` file is configured with the same public values so the Android
+bundle includes the secure Google entry point. A production/CI build must set
+the same values explicitly; they are public build configuration, not secrets.
+The backend must also set the exact matching `GOOGLE_OAUTH_ANDROID_CALLBACK_URL`
+in Render. If either side is missing, the OAuth route fails closed and no
+session or permission is granted; there is no legacy JWT-bearing fallback.
 
 To enable Android V2 later, configure both values in the local ignored Android environment file or the Android CI job environment:
 
-- `VITE_ANDROID_OAUTH_CALLBACK_URL`: the exact HTTPS host and callback path agreed with the backend `GOOGLE_OAUTH_ANDROID_CALLBACK_URL`.
+- `VITE_ANDROID_OAUTH_CALLBACK_URL=https://vrindavansarthi.in/auth/android/callback.html`
 - `VITE_ANDROID_OAUTH_APP_LINK_VERIFIED=true`: set only after the HTTPS domain, exact Android intent filter and deployed Digital Asset Links association have been verified.
 
-The Android manifest must then contain an `android:autoVerify="true"` VIEW filter with HTTPS scheme and the exact callback host and path. The Android Vite build checks that the manifest filter matches the configured callback before allowing the verified flag to enable sign-in. This repository intentionally has no HTTPS App Link filter until the real values are confirmed; do not insert a placeholder host or path.
+The Android manifest contains an `android:autoVerify="true"` VIEW filter with
+HTTPS scheme and this exact callback host and path. The Android Vite build
+checks that the manifest filter matches the configured callback before
+allowing the verified flag to enable sign-in.
 
 The domain owner must host `assetlinks.json` at `https://<confirmed-host>/.well-known/assetlinks.json`, with the Android relation, package `com.vrindavansarthi.app`, and the SHA-256 fingerprint of the **Play App Signing** certificate from Play Console. Do not use a guessed fingerprint, debug certificate, or upload-key fingerprint in place of the Play App Signing fingerprint. Confirm the association using Android's App Links verification tooling on a staging build before setting the verified flag.
 
