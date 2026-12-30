@@ -11,6 +11,10 @@ const roomTypeSchema = new mongoose.Schema(
 
     // Pricing (per night)
     pricePerNight: { type: Number, required: true, default: 0 },
+    // The last time the global/base nightly price changed.  This is separate
+    // from updatedAt so an old date override cannot silently win after a
+    // partner/admin changes the room's published base price.
+    priceUpdatedAt: { type: Date, default: null, index: true },
 
     // Occupancy controls
     maxAdults: { type: Number, default: 2 },
@@ -32,6 +36,9 @@ const roomTypeSchema = new mongoose.Schema(
 );
 
 roomTypeSchema.pre('save', async function (next) {
+  if (this.isNew || this.isModified('pricePerNight')) {
+    this.priceUpdatedAt = new Date();
+  }
   if (!this.categoryId && this.hotelId) {
     try {
       const { getNextCategoryId } = require('../utils/idAllocation');

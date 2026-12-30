@@ -16,6 +16,7 @@ import { BookingCountdownTimer } from '@/components/BookingCountdownTimer';
 import { filterSafeGallery } from '@/lib/imageSanitizer';
 import { Input } from '@/components/ui/input';
 import { useNetworkState } from '@/lib/networkState';
+import { subscribeAppEvent } from '@/lib/broadcast';
 
 declare global {
   interface Window {
@@ -97,7 +98,6 @@ const RoomTypeDetail = () => {
   const navigate = useNavigate();
   const { isAuthenticated, user, token } = useAuthStore();
   const { createRoomTypeBooking } = useBookingStore();
-  const defaultHotelTaxPercent = useSettingsStore((s) => s.settings.hotelTaxPercent);
   const supportPhone = useSettingsStore((s) => s.settings.adminPhone);
 
   const qs = useMemo(() => new URLSearchParams(location.search), [location.search]);
@@ -323,6 +323,11 @@ const RoomTypeDetail = () => {
     const controller = new AbortController();
     const seq = (quoteReqSeq.current += 1);
     const hasExistingQuote = Boolean(serverQuoteRef.current && quoteSnapshot.current?.key === requestKey);
+    // Never keep rendering a previously verified amount while a newer server
+    // quote is being checked. The booking button is already gated, but hiding
+    // the old amount also prevents a misleading checkout review during a live
+    // admin/partner price change.
+    if (hasExistingQuote) setServerQuote(null);
     if (!background || !hasExistingQuote) {
       setQuoteLoading(true);
       setQuoteStatus('loading');
@@ -398,6 +403,14 @@ const RoomTypeDetail = () => {
       document.removeEventListener('visibilitychange', refreshIfActive);
     };
   }, [id, networkState, refreshQuote]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeAppEvent('listing:changed', () => {
+      void refreshRoomDetails({ silent: true });
+      void refreshQuote({ background: true });
+    });
+    return unsubscribe;
+  }, [refreshQuote, refreshRoomDetails]);
 
   useEffect(() => {
     setQuoteNeedsAcceptance(false);
@@ -548,26 +561,18 @@ const RoomTypeDetail = () => {
   const activeQuote = quoteMatchesSelection ? serverQuote : null;
   const baseTotal = activeQuote
     ? Math.round(Number(activeQuote.baseAmount || 0))
-    : Number(roomType.pricePerNight || 0) * nights * roomQuantity;
-  const taxEnabled = !isDharamshala && Boolean(hotel?.taxEnabled);
-  const clientTaxPercent = taxEnabled
-    ? hotel?.gstMode === 'automatic'
-      ? Number(roomType.pricePerNight || 0) <= 7500 ? 5 : 18
-      : Math.min(50, Math.max(0, Number(hotel?.taxPercent ?? defaultHotelTaxPercent ?? 12)))
     : 0;
-  const taxPercent = activeQuote ? Number(activeQuote.taxPercent || 0) : clientTaxPercent;
-  const taxTotal = activeQuote ? Math.round(Number(activeQuote.taxAmount || 0)) : Math.round((baseTotal * taxPercent) / 100);
-  const subtotal = activeQuote ? Math.round(Number(activeQuote.subtotal || activeQuote.checkoutSubtotal || 0)) : baseTotal + taxTotal;
-  const dharamshalaServiceFee = hotel?.dharamshalaPlatformFeeEnabled === false ? 0 : Math.max(0, Math.round(Number(hotel?.dharamshalaServiceFee ?? 79)));
-  const convenienceFeePercent = isDharamshala ? 0 : 4.45;
+  const taxEnabled = !isDharamshala && Boolean(hotel?.taxEnabled);
+  const taxTotal = activeQuote ? Math.round(Number(activeQuote.taxAmount || 0)) : 0;
   const convenienceFee = activeQuote
     ? Math.round(Number(activeQuote.convenienceFeeAmount || 0))
-    : isDharamshala ? dharamshalaServiceFee : Math.round(baseTotal * (convenienceFeePercent / 100));
-  const total = activeQuote ? Math.round(Number(activeQuote.totalAmount || 0)) : subtotal + convenienceFee;
+    : 0;
+  const total = activeQuote ? Math.round(Number(activeQuote.totalAmount || 0)) : 0;
   const payableNow = activeQuote
     ? Math.round(Number(activeQuote.advanceAmount || 0))
-    : isDharamshala ? 0 : effectivePaymentOption === 'full_100' ? total : effectivePaymentOption === 'advance_30' ? Math.round(total * 0.3) : 0;
+    : 0;
   const balanceLater = activeQuote ? Math.round(Number(activeQuote.balanceAmount || 0)) : Math.max(0, total - payableNow);
+  const quoteVerified = !canShowRoomPrices || Boolean(activeQuote);
   const availableCount = availableCountForSelection;
   const totalCount = typeof roomType.totalCount === 'number' ? roomType.totalCount : null;
   const roomAvailability = selectedRoomAvailability.length
@@ -706,6 +711,10 @@ const RoomTypeDetail = () => {
     }
     const ok = validateBookingForm();
     if (!ok) return;
+    if (canShowRoomPrices && !activeQuote) {
+      toast.error('The latest price is still being verified. Please wait a moment and try again.');
+      return;
+    }
     if (canShowRoomPrices && quoteNeedsAcceptance) {
       setQuoteNeedsAcceptance(false);
       toast.message('The latest price is shown above. Continue again to accept this updated total.');
@@ -1249,7 +1258,7 @@ const RoomTypeDetail = () => {
                   <section className="space-y-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm">
                     <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">3. Review & Request</p>
 
-                    {canShowRoomPrices && !isDharamshala && (
+                    {canShowRoomPrices && !isDharamshala && (quoteVerified ? (
                       <div className="space-y-1.5 rounded-xl bg-gray-50 p-3 text-sm">
                         <div className="flex justify-between gap-3 text-gray-500">
                           <span>{nights} night(s) x {roomQuantity} room(s)</span>
@@ -1270,9 +1279,13 @@ const RoomTypeDetail = () => {
                           <span className="phase3-money text-brand-green">Rs. {total.toLocaleString('en-IN')}</span>
                         </div>
                       </div>
-                    )}
+                    ) : (
+                      <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-3 text-xs font-medium text-amber-900">
+                        Verifying the latest price from the server…
+                      </div>
+                    ))}
 
-                    {canShowRoomPrices && !isDharamshala && (
+                    {canShowRoomPrices && !isDharamshala && quoteVerified && (
                       <div className="grid grid-cols-1 gap-2">
                         <button type="button" onClick={() => setPaymentOption('advance_30')} className={`rounded-xl border p-3 text-left text-sm transition-colors ${paymentOption === 'advance_30' ? 'border-brand-crimson bg-red-50/60' : 'border-gray-200 bg-white hover:bg-gray-50'}`}>
                           <span className="block font-bold text-gray-900">Pay 30% now</span>
@@ -1398,7 +1411,7 @@ const RoomTypeDetail = () => {
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Amount</p>
             <p className="phase3-money text-lg font-bold text-slate-900 leading-tight">
-              {canShowRoomPrices && !isDharamshala ? `Rs. ${total.toLocaleString('en-IN')}` : isDharamshala ? 'Free Request' : 'Price on request'}
+              {canShowRoomPrices && !isDharamshala ? (quoteVerified ? `Rs. ${total.toLocaleString('en-IN')}` : 'Verifying price…') : isDharamshala ? 'Free Request' : 'Price on request'}
               {canShowRoomPrices && !isDharamshala && <span className="text-[11px] font-normal text-slate-500 ml-1">({nights}N)</span>}
             </p>
           </div>

@@ -14,6 +14,7 @@ const {
   resolveRatesForStay,
   sanitizeRatePlanInput,
   syncDefaultRatePlanPrice,
+  ensureDefaultRatePlan,
   validateOccupancy,
 } = require('../utils/rateEngine');
 
@@ -91,6 +92,53 @@ test('base room price synchronization updates only the default plan and preserve
   }
 });
 
+test('default plan healing persists drift even when the plan was created by an admin or partner', async () => {
+  const originalFindOne = RatePlan.findOne;
+  const saved = [];
+  const plan = {
+    _id: oid('044'),
+    basePrice: 1200,
+    currency: 'INR',
+    createdByRole: 'partner',
+    code: 'ROOM_ONLY',
+    save: async function save() { saved.push(this.basePrice); return this; },
+  };
+  RatePlan.findOne = async () => plan;
+  try {
+    const result = await ensureDefaultRatePlan({
+      hotel: { _id: oid('045') },
+      roomType: { _id: oid('046'), pricePerNight: 2 },
+    });
+    assert.equal(result.basePrice, 2);
+    assert.deepEqual(saved, [2]);
+  } finally {
+    RatePlan.findOne = originalFindOne;
+  }
+});
+
+test('a calendar price older than the latest base-price edit cannot override the new price', async () => {
+  const originalFind = RateCalendar.find;
+  const originalFindOne = RateCalendar.findOne;
+  RateCalendar.find = () => leanable([
+    { date: date('2026-10-10'), price: 1200, active: true, updatedAt: date('2026-10-01') },
+  ]);
+  RateCalendar.findOne = () => leanable(null);
+  try {
+    const result = await resolveRatesForStay({
+      hotel: { _id: oid('047') },
+      roomType: { _id: oid('048'), pricePerNight: 2, priceUpdatedAt: date('2026-10-05') },
+      ratePlan: { _id: oid('049'), basePrice: 2, currency: 'INR', restrictions: {} },
+      checkIn: date('2026-10-10'),
+      checkOut: date('2026-10-11'),
+    });
+    assert.equal(result.baseAmount, 2);
+    assert.equal(result.nightlyBreakdown[0].source, 'default');
+  } finally {
+    RateCalendar.find = originalFind;
+    RateCalendar.findOne = originalFindOne;
+  }
+});
+
 test('minimum stay, closed, CTA, and CTD restrictions are enforced', async () => {
   const originalFind = RateCalendar.find;
   const originalFindOne = RateCalendar.findOne;
@@ -132,7 +180,7 @@ test('minimum stay, closed, CTA, and CTD restrictions are enforced', async () =>
       /closed to arrival/
     );
 
-    RateCalendar.find = () => leanable([]);
+    RateCalendar.find = () => leanable([{ date: date('2026-10-11'), closedToDeparture: true }]);
     RateCalendar.findOne = () => leanable({ date: date('2026-10-11'), closedToDeparture: true });
     await assert.rejects(
       resolveRatesForStay({

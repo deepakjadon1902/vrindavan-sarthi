@@ -98,6 +98,16 @@ const sanitizeRestrictions = (source = {}) => {
 
 const getDefaultRatePlanCode = (roomTypeId) => `DEFAULT_${String(roomTypeId).slice(-8).toUpperCase()}`;
 
+const alignDefaultRatePlan = async (plan, roomType) => {
+  const basePrice = Math.max(0, Math.round(Number(roomType?.pricePerNight || 0)));
+  if (Number(plan.basePrice) !== basePrice || String(plan.currency || '').toUpperCase() !== 'INR') {
+    plan.basePrice = basePrice;
+    plan.currency = 'INR';
+    if (typeof plan.save === 'function') await plan.save();
+  }
+  return plan;
+};
+
 /**
  * RoomType.pricePerNight is the public base-price field.  The default rate
  * plan is its booking counterpart, so it must not be allowed to drift from
@@ -107,34 +117,23 @@ const getDefaultRatePlanCode = (roomTypeId) => `DEFAULT_${String(roomTypeId).sli
 const syncDefaultRatePlanPrice = async ({ hotel, roomType, actor = {} }) => {
   if (!roomType?._id) throw httpError('Room type is required', 400);
 
-  const basePrice = Math.max(0, Math.round(Number(roomType.pricePerNight || 0)));
   let plan = await RatePlan.findOne({ roomTypeId: roomType._id, isDefault: true });
   if (!plan) {
     return ensureDefaultRatePlan({ hotel, roomType, actor });
   }
 
-  if (Number(plan.basePrice) !== basePrice || String(plan.currency || '').toUpperCase() !== 'INR') {
-    plan.basePrice = basePrice;
-    plan.currency = 'INR';
-    await plan.save();
-  }
-  return plan;
+  return alignDefaultRatePlan(plan, roomType);
 };
 
 const ensureDefaultRatePlan = async ({ hotel, roomType, actor = {} }) => {
   const existing = await RatePlan.findOne({ roomTypeId: roomType._id, isDefault: true });
   if (existing) {
-    // Legacy/default plans created by the system inherit the room type base
-    // price. Use the current RoomType value for this quote without silently
-    // migrating production data during a read. Authorized update routes call
-    // syncDefaultRatePlanPrice() to persist the derived value after commit.
-    const isInheritedDefault = existing.createdByRole === 'system' || existing.code === getDefaultRatePlanCode(roomType._id);
-    const roomTypePrice = Math.max(0, Math.round(Number(roomType.pricePerNight || 0)));
-    if (isInheritedDefault && Number(existing.basePrice) !== roomTypePrice) {
-      existing.basePrice = roomTypePrice;
-      existing.currency = 'INR';
-    }
-    return existing;
+    // RoomType.pricePerNight is the canonical published base price.  Older
+    // deployments also contain default plans created by an admin/partner, so
+    // identifying only system-created plans leaves the exact drift that makes
+    // the detail page and checkout disagree. Heal every default plan here and
+    // persist it before a quote is calculated.
+    return alignDefaultRatePlan(existing, roomType);
   }
   try {
     return await RatePlan.create({
@@ -170,18 +169,49 @@ const getRatePlanForSale = async ({ hotel, roomType, ratePlanId, actor = {}, all
       ...(allowInactive ? {} : { active: true }),
     });
     if (!plan) throw httpError('Rate plan not found', 404);
+    if (plan.isDefault) return alignDefaultRatePlan(plan, roomType);
     return plan;
   }
   return ensureDefaultRatePlan({ hotel, roomType, actor });
 };
 
 const getRateCalendars = async ({ ratePlanId, dates }) => {
+  const uniqueDates = Array.from(new Map((dates || []).map((date) => [dateKey(date), date])).values());
   const rows = await RateCalendar.find({
     ratePlanId,
-    date: { $in: dates },
+    date: { $in: uniqueDates },
     active: true,
   }).lean();
   return new Map(rows.map((row) => [dateKey(row.date), row]));
+};
+
+const isCurrentCalendarOverride = ({ override, roomType }) => {
+  if (!override) return false;
+  // Calendar prices created before the base price was changed are stale. New
+  // calendar edits remain valid and still intentionally override the base.
+  // The fallback to updatedAt keeps legacy RoomType documents safe without a
+  // destructive migration; legacy calendar rows without timestamps are kept
+  // compatible until they are edited through the rate calendar UI.
+  const basePriceUpdatedAt = roomType?.priceUpdatedAt || roomType?.updatedAt;
+  const overrideUpdatedAt = override.updatedAt || override.createdAt;
+  if (basePriceUpdatedAt && overrideUpdatedAt) {
+    const baseMs = new Date(basePriceUpdatedAt).getTime();
+    const overrideMs = new Date(overrideUpdatedAt).getTime();
+    if (Number.isFinite(baseMs) && Number.isFinite(overrideMs) && overrideMs < baseMs) return false;
+  }
+
+  return true;
+};
+
+const getCurrentCalendarOverride = ({ override, roomType }) => (
+  isCurrentCalendarOverride({ override, roomType }) ? override : null
+);
+
+const getCurrentCalendarPrice = ({ override, roomType }) => {
+  const currentOverride = getCurrentCalendarOverride({ override, roomType });
+  if (!currentOverride || currentOverride.price === null || typeof currentOverride.price === 'undefined') return null;
+
+  return currentOverride.price;
 };
 
 const mergeRestrictionValue = (calendarValue, planValue, fallback) => {
@@ -206,8 +236,13 @@ const enforceAdvanceRestrictions = ({ checkIn, restrictions, now = new Date() })
 const resolveRatesForStay = async ({ hotel, roomType, ratePlan, checkIn, checkOut, roomQuantity = 1, now = new Date() }) => {
   const { nights } = normalizeStay({ checkIn, checkOut });
   const quantity = Math.max(1, Math.floor(Number(roomQuantity || 1)));
-  const calendarByDate = await getRateCalendars({ ratePlanId: ratePlan._id, dates: nights });
-  const checkoutCalendar = await RateCalendar.findOne({ ratePlanId: ratePlan._id, date: checkOut, active: true }).lean();
+  // Fetch stay and checkout rows together.  Checkout is excluded from the
+  // nightly total but may carry a close-to-departure restriction.
+  const calendarByDate = await getRateCalendars({ ratePlanId: ratePlan._id, dates: [...nights, checkOut] });
+  const checkoutCalendar = getCurrentCalendarOverride({
+    override: calendarByDate.get(dateKey(checkOut)),
+    roomType,
+  });
   const planRestrictions = ratePlan.restrictions || {};
   const stayNights = nights.length;
   const nightlyBreakdown = [];
@@ -215,12 +250,12 @@ const resolveRatesForStay = async ({ hotel, roomType, ratePlan, checkIn, checkOu
 
   for (let index = 0; index < nights.length; index += 1) {
     const day = nights[index];
-    const override = calendarByDate.get(dateKey(day));
-    const price = Math.round(Number(
-      override && override.price !== null && typeof override.price !== 'undefined'
-        ? override.price
-        : ratePlan.basePrice
-    ));
+    const override = getCurrentCalendarOverride({
+      override: calendarByDate.get(dateKey(day)),
+      roomType,
+    });
+    const calendarPrice = getCurrentCalendarPrice({ override, roomType });
+    const price = Math.round(Number(calendarPrice === null ? ratePlan.basePrice : calendarPrice));
     if (!Number.isFinite(price) || price < 0) throw httpError('Rate is not available for selected dates', 409);
 
     const restrictions = {
@@ -247,7 +282,7 @@ const resolveRatesForStay = async ({ hotel, roomType, ratePlan, checkIn, checkOu
       price,
       quantity,
       amount,
-      source: override ? 'calendar' : 'default',
+      source: calendarPrice === null ? 'default' : 'calendar',
     });
   }
 
@@ -257,6 +292,7 @@ const resolveRatesForStay = async ({ hotel, roomType, ratePlan, checkIn, checkOu
   const pricingRevision = crypto.createHash('sha256').update(JSON.stringify({
     roomTypeId: String(roomType._id),
     roomTypeUpdatedAt: roomType.updatedAt ? new Date(roomType.updatedAt).toISOString() : '',
+    roomTypePriceUpdatedAt: roomType.priceUpdatedAt ? new Date(roomType.priceUpdatedAt).toISOString() : '',
     ratePlanId: String(ratePlan._id),
     ratePlanUpdatedAt: ratePlan.updatedAt ? new Date(ratePlan.updatedAt).toISOString() : '',
     calendars: nights.map((day) => {
@@ -264,7 +300,7 @@ const resolveRatesForStay = async ({ hotel, roomType, ratePlan, checkIn, checkOu
       return {
         date: dateKey(day),
         updatedAt: row?.updatedAt ? new Date(row.updatedAt).toISOString() : '',
-        price: row?.price ?? null,
+        price: getCurrentCalendarPrice({ override: row, roomType }),
         active: row?.active !== false,
       };
     }),

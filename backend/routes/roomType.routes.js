@@ -77,14 +77,15 @@ const getRoomUnitAvailability = ({ unit, block, isBooked }) => {
 };
 
 const enrichRoomType = async ({ roomType, hotel, checkIn, checkOut }) => {
-  const totalCount = await RoomUnit.countDocuments({ roomTypeId: roomType._id, status: { $in: BOOKABLE_ROOM_STATUSES } });
   const roomImages = normalizePublicImages(roomType.images, { max: 8 });
   const hotelImageSet = normalizePublicImageSet(hotel, { max: 4 });
 
-  const creator =
+  const [totalCount, creator] = await Promise.all([
+    RoomUnit.countDocuments({ roomTypeId: roomType._id, status: { $in: BOOKABLE_ROOM_STATUSES } }),
     roomType.createdByUserId
-      ? await User.findById(roomType.createdByUserId).select('_id role businessName profileDisplayName profileBio profilePicture').lean()
-      : null;
+      ? User.findById(roomType.createdByUserId).select('_id role businessName profileDisplayName profileBio profilePicture').lean()
+      : null,
+  ]);
 
   const base = hidePublicDharamshalaRoomContribution({
         ...roomType,
@@ -124,25 +125,25 @@ const enrichRoomType = async ({ roomType, hotel, checkIn, checkOut }) => {
   const withAvailability = isValidDate(checkIn) && isValidDate(checkOut) && checkIn < checkOut;
   if (!withAvailability) return base;
 
-  const roomUnits = await RoomUnit.find({ roomTypeId: roomType._id })
-    .select('_id number floor status petsAllowedOverride')
-    .sort({ number: 1, createdAt: 1 })
-    .lean();
-
-  const blockDocs = await RoomUnitBlock.find({
-    roomTypeId: roomType._id,
-    startDate: { $lt: checkOut },
-    endDate: { $gt: checkIn },
-  })
-    .select('roomUnitId kind reason')
-    .lean();
+  const [roomUnits, blockDocs, blockedByBookings] = await Promise.all([
+    RoomUnit.find({ roomTypeId: roomType._id })
+      .select('_id number floor status petsAllowedOverride')
+      .sort({ number: 1, createdAt: 1 })
+      .lean(),
+    RoomUnitBlock.find({
+      roomTypeId: roomType._id,
+      startDate: { $lt: checkOut },
+      endDate: { $gt: checkIn },
+    })
+      .select('roomUnitId kind reason')
+      .lean(),
+    RoomUnitBookingDay.distinct('roomUnitId', {
+      roomTypeId: roomType._id,
+      date: { $gte: checkIn, $lt: checkOut },
+    }),
+  ]);
   const blockedByBlocks = blockDocs.map((block) => block.roomUnitId);
   const blockByUnit = new Map(blockDocs.map((block) => [String(block.roomUnitId), block]));
-
-  const blockedByBookings = await RoomUnitBookingDay.distinct('roomUnitId', {
-    roomTypeId: roomType._id,
-    date: { $gte: checkIn, $lt: checkOut },
-  });
   const bookedSet = new Set(blockedByBookings.map(String));
 
   const roomAvailability = roomUnits.map((unit, index) => {

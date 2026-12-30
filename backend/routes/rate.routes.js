@@ -90,6 +90,7 @@ router.get('/room-types/:roomTypeId/availability', async (req, res) => {
 
 router.post('/quote', async (req, res) => {
   try {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     if (rejectInvalidObjectId(res, String(req.body?.hotelId || ''), 'hotelId')) return;
     const hotel = await Hotel.findById(req.body?.hotelId).select('_id status approvalStatus partnerId').lean();
     if (!hotel) return res.status(404).json({ success: false, message: 'Hotel not found' });
@@ -151,7 +152,11 @@ router.post('/manage/room-types/:roomTypeId/plans', async (req, res) => {
       createdByRole: req.user.role,
     });
     if (plan.isDefault) {
-      await RoomType.updateOne({ _id: roomType._id }, { $set: { pricePerNight: plan.basePrice } });
+      await RoomType.updateOne(
+        { _id: roomType._id },
+        { $set: { pricePerNight: plan.basePrice, priceUpdatedAt: new Date() } },
+        { timestamps: true },
+      );
     }
     res.status(201).json({ success: true, data: plan });
   } catch (err) {
@@ -166,6 +171,7 @@ router.put('/manage/plans/:ratePlanId', async (req, res) => {
     if (!plan) return res.status(404).json({ success: false, message: 'Rate plan not found' });
     await authorizeRoomType({ roomTypeId: plan.roomTypeId, user: req.user });
     const input = sanitizeRatePlanInput(req.body, { requireName: false, requirePrice: false });
+    const previousBasePrice = Number(plan.basePrice);
     for (const [key, value] of Object.entries(input)) {
       if (key === 'occupancyRules' && !Object.keys(value || {}).length) continue;
       if (key === 'restrictions' && !Object.keys(value || {}).length) continue;
@@ -174,7 +180,17 @@ router.put('/manage/plans/:ratePlanId', async (req, res) => {
     if (typeof req.body?.active !== 'undefined') plan.active = Boolean(req.body.active);
     await plan.save();
     if (plan.isDefault) {
-      await RoomType.updateOne({ _id: plan.roomTypeId }, { $set: { pricePerNight: plan.basePrice } });
+      const priceChanged = previousBasePrice !== Number(plan.basePrice);
+      await RoomType.updateOne(
+        { _id: plan.roomTypeId },
+        {
+          $set: {
+            pricePerNight: plan.basePrice,
+            ...(priceChanged ? { priceUpdatedAt: new Date() } : {}),
+          },
+        },
+        { timestamps: true },
+      );
     }
     res.json({ success: true, data: plan });
   } catch (err) {
@@ -223,6 +239,7 @@ router.put('/manage/plans/:ratePlanId/calendar', async (req, res) => {
       active: typeof req.body?.active === 'undefined' ? true : Boolean(req.body.active),
       updatedByUserId: req.user._id,
       updatedByRole: req.user.role,
+      updatedAt: new Date(),
     };
     const ops = dates.map((date) => ({
       updateOne: {
