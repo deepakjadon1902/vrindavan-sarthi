@@ -103,7 +103,18 @@ const alignDefaultRatePlan = async (plan, roomType) => {
   if (Number(plan.basePrice) !== basePrice || String(plan.currency || '').toUpperCase() !== 'INR') {
     plan.basePrice = basePrice;
     plan.currency = 'INR';
-    if (typeof plan.save === 'function') await plan.save();
+    // Legacy rate-plan documents may contain fields that no longer satisfy
+    // today's schema validation. Use an atomic repair for real Mongoose
+    // documents so a stale price can never make the public quote fail with a
+    // validation error. Plain test doubles still use save().
+    if (plan?.$__) {
+      await RatePlan.updateOne(
+        { _id: plan._id },
+        { $set: { basePrice, currency: 'INR' } },
+      );
+    } else if (typeof plan.save === 'function') {
+      await plan.save();
+    }
   }
   return plan;
 };

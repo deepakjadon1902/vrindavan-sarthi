@@ -35,6 +35,7 @@ import { toast } from 'sonner';
 import { useEffect, useState, useRef } from 'react';
 import { api, withAuth } from '@/lib/api';
 import { getAuthoritativeBookingState, formatBookingStatus } from '@/lib/bookingStatus';
+import { absoluteAssetUrl, DEFAULT_OG_IMAGE } from '@/lib/seo';
 import BookingCountdownTimer from '@/components/BookingCountdownTimer';
 import BookingTimeline from '@/components/BookingTimeline';
 import { COMPANY_PHONE, COMPANY_PHONE_TEL, COMPANY_SUPPORT_HOURS } from '@/lib/brand';
@@ -412,14 +413,28 @@ const BookingDetail = () => {
         name: 'Vrindavan Sarthi',
         description: `${isDharamshalaBooking ? 'Dharamshala' : 'Room'} reservation: ${booking.bookingId}`,
         order_id: order.id,
-        image: '/logo.png',
+        image: absoluteAssetUrl(DEFAULT_OG_IMAGE),
         prefill: {
           name: customerName,
           email: customerEmail,
           contact: razorpayContact,
+          method: 'upi',
         },
         theme: {
-          color: '#8a1f2d',
+          color: '#1f5f50',
+          backdrop_color: '#f7f4eb',
+        },
+        config: {
+          display: {
+            blocks: {
+              preferred: {
+                name: 'Pay with UPI',
+                instruments: [{ method: 'upi' }],
+              },
+            },
+            sequence: ['block.preferred'],
+            preferences: { show_default_blocks: true },
+          },
         },
         handler: async (response: any) => {
           try {
@@ -614,6 +629,23 @@ const BookingDetail = () => {
             name: customerName,
             email: customerEmail,
             contact: razorpayContact,
+            method: 'upi',
+          },
+          theme: {
+            color: '#1f5f50',
+            backdrop_color: '#f7f4eb',
+          },
+          config: {
+            display: {
+              blocks: {
+                preferred: {
+                  name: 'Pay with UPI',
+                  instruments: [{ method: 'upi' }],
+                },
+              },
+              sequence: ['block.preferred'],
+              preferences: { show_default_blocks: true },
+            },
           },
         });
         rzp.open();

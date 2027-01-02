@@ -23,6 +23,13 @@ CI should set the same variable for the Android preparation job, then run `npm c
 
 The Android web bundle receives a non-secret build-mode marker during Vite bundling. The Android Gradle `preReleaseBuild` task requires that marker, so a release build fails if assets are absent or were synchronized from website/development mode. Run `npm run android:prepare` again after changing the frontend source or Android API configuration.
 
+Native booking alarms also require the Firebase Android configuration at
+`frontend/android/app/google-services.json`. It is intentionally ignored from
+source control; provide the approved file through the local secure build or CI
+secret before running any Android build. Gradle now fails closed when this file
+or the `com.vrindavansarthi.app` client is missing instead of producing an APK
+that crashes when notifications are enabled.
+
 Website builds continue to use their existing relative `/api` behavior. The Android preparation command is independent of the website build and does not deploy or contact the backend.
 
 ## Upload key and signed Android App Bundle

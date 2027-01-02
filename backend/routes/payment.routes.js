@@ -150,13 +150,10 @@ router.post('/razorpay/orders', optionalProtect, async (req, res) => {
       return res.status(409).json({ success: false, message: 'PAYMENT_HOLD_EXPIRED' });
     }
 
-    if (!booking.razorpayOrderId && booking.pricingSnapshot?.quoteExpiresAt && new Date(booking.pricingSnapshot.quoteExpiresAt).getTime() <= Date.now()) {
-      return res.status(409).json({
-        success: false,
-        code: 'QUOTE_EXPIRED_REPRICE_REQUIRED',
-        message: 'This booking quote has expired. Please review the current price before paying again.',
-      });
-    }
+    // The booking was created from a fresh server-side quote and its amount
+    // is locked in pricingSnapshot. Do not apply the short-lived quote display
+    // expiry again here; paymentHoldExpiresAt is the authoritative boundary
+    // for an existing booking and is checked above.
 
     const amountRupees = payableAmountForBooking(booking);
     if (!amountRupees) return res.status(400).json({ success: false, message: 'Invalid payable amount' });

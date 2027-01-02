@@ -636,17 +636,10 @@ router.post('/room-type', optionalProtect, async (req, res) => {
     const quote = quoteResult.quote;
     const requestedQuoteId = String(req.body?.quoteId || '').trim();
     const requestedPricingRevision = String(req.body?.pricingRevision || '').trim();
-    const requestedQuoteExpiresAt = String(req.body?.quoteExpiresAt || '').trim();
-    if (requestedQuoteExpiresAt) {
-      const requestedExpiry = new Date(requestedQuoteExpiresAt);
-      if (!Number.isFinite(requestedExpiry.getTime()) || requestedExpiry.getTime() <= Date.now()) {
-        return res.status(409).json({
-          success: false,
-          code: 'QUOTE_EXPIRED_REPRICE_REQUIRED',
-          message: 'Your booking quote has expired. Please review the latest price before continuing.',
-        });
-      }
-    }
+    // createBookingQuote above is always a fresh server calculation. The
+    // quote id and pricing revision checks below reject a real price change;
+    // a client-side display timestamp alone must not reject a valid booking.
+    // The payment hold is the authoritative expiry after the booking exists.
     if (requestedQuoteId && requestedQuoteId !== quote.quoteId) {
       return res.status(409).json({
         success: false,

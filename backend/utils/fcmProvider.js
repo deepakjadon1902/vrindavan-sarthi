@@ -95,7 +95,7 @@ const sendFcmAlarm = async (fcmToken, payload = {}) => {
         notification: {
           title: payload.title || 'Vrindavan Sarthi booking alert',
           body: payload.body || 'A booking notification is waiting.',
-          channel_id: 'booking_alerts',
+          channel_id: 'booking_alarm',
           sound: 'default',
           tag: payload.notificationId || 'vrs-booking-alert',
         },

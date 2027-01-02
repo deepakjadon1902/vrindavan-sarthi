@@ -9,7 +9,7 @@ import ImageCarousel from '@/components/shared/ImageCarousel';
 import { getCachedListingItem, getPrefetchedDetail } from '@/lib/detailCache';
 import { useSettingsStore } from '@/store/settingsStore';
 import SEO from '@/components/SEO';
-import { absoluteAssetUrl, absoluteUrl, truncate } from '@/lib/seo';
+import { absoluteAssetUrl, absoluteUrl, DEFAULT_OG_IMAGE, truncate } from '@/lib/seo';
 import { hasPropertyTermsText, normalizePropertyTerms } from '@/components/shared/PropertyTerms';
 import { isDharamshalaType } from '@/lib/propertyTypes';
 import { BookingCountdownTimer } from '@/components/BookingCountdownTimer';
@@ -136,7 +136,7 @@ const RoomTypeDetail = () => {
   const [availabilityCalendar, setAvailabilityCalendar] = useState<any[] | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState('');
-  const [quoteStatus, setQuoteStatus] = useState<'idle' | 'loading' | 'ready' | 'refreshing' | 'expired' | 'error'>('idle');
+  const [quoteStatus, setQuoteStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [quoteNeedsAcceptance, setQuoteNeedsAcceptance] = useState(false);
   const quoteReqSeq = useRef(0);
   const quoteInFlight = useRef<{ key: string; controller: AbortController; promise: Promise<void> } | null>(null);
@@ -236,8 +236,9 @@ const RoomTypeDetail = () => {
   }, [id, refreshRoomDetails]);
 
   // Revalidate the open detail screen without resetting dates, guest fields or
-  // the draft. This keeps customer-facing prices bounded after an authorized
-  // admin/partner change, including Android resume, without a tight request loop.
+  // the draft. The refresh is silent: it keeps the verified amount visible and
+  // swaps in a newer server quote only after it arrives, so users never see a
+  // repeated "verifying"/zero-price state.
   useEffect(() => {
     if (!id) return;
     const refreshIfActive = () => {
@@ -245,7 +246,7 @@ const RoomTypeDetail = () => {
         void refreshRoomDetails({ silent: true });
       }
     };
-    const interval = window.setInterval(refreshIfActive, 5000);
+    const interval = window.setInterval(refreshIfActive, 15_000);
     window.addEventListener('focus', refreshIfActive);
     window.addEventListener('online', refreshIfActive);
     document.addEventListener('visibilitychange', refreshIfActive);
@@ -309,9 +310,9 @@ const RoomTypeDetail = () => {
       if (quoteInFlight.current) quoteInFlight.current.controller.abort();
       setQuoteLoading(false);
       setQuoteStatus(networkState !== 'online' && canShowRoomPrices ? 'error' : 'idle');
-      setQuoteError(networkState !== 'online' && canShowRoomPrices
-        ? 'Unable to verify the latest price. Please reconnect and try again.'
-        : '');
+      // Keep transient connectivity failures silent. The page retries on
+      // focus/online/refresh and never enables payment without a live quote.
+      setQuoteError('');
       return;
     }
 
@@ -323,16 +324,13 @@ const RoomTypeDetail = () => {
     const controller = new AbortController();
     const seq = (quoteReqSeq.current += 1);
     const hasExistingQuote = Boolean(serverQuoteRef.current && quoteSnapshot.current?.key === requestKey);
-    // Never keep rendering a previously verified amount while a newer server
-    // quote is being checked. The booking button is already gated, but hiding
-    // the old amount also prevents a misleading checkout review during a live
-    // admin/partner price change.
-    if (hasExistingQuote) setServerQuote(null);
+    // The first quote is a blocking load. Later background refreshes are
+    // silent: keep the last verified amount visible until the server returns
+    // a newer one. This prevents a five-second polling cycle from flashing a
+    // misleading "verifying" state or a zero payable amount.
     if (!background || !hasExistingQuote) {
       setQuoteLoading(true);
       setQuoteStatus('loading');
-    } else {
-      setQuoteStatus('refreshing');
     }
     setQuoteError('');
 
@@ -375,7 +373,10 @@ const RoomTypeDetail = () => {
         const hasUsableQuote = Boolean(serverQuoteRef.current && quoteSnapshot.current?.key === requestKey);
         setQuoteLoading(false);
         setQuoteStatus(hasUsableQuote ? 'ready' : 'error');
-        setQuoteError('Unable to verify the latest price. Please reconnect and try again.');
+        // Do not flash an error/toast during a background refresh. A usable
+        // quote remains visible; without one, the retry cycle stays silent and
+        // the payment action remains locked until the server responds.
+        setQuoteError('');
       } finally {
         if (quoteInFlight.current?.key === requestKey) quoteInFlight.current = null;
       }
@@ -387,22 +388,21 @@ const RoomTypeDetail = () => {
   useEffect(() => {
     if (!id) return;
     void refreshQuote({ background: false });
-    const refreshIfActive = () => {
-      if (document.visibilityState === 'visible' && networkState === 'online') void refreshQuote({ background: true });
-    };
-    const interval = window.setInterval(refreshIfActive, 5000);
-    window.addEventListener('focus', refreshIfActive);
-    window.addEventListener('online', refreshIfActive);
-    document.addEventListener('visibilitychange', refreshIfActive);
     return () => {
-      window.clearInterval(interval);
       if (quoteInFlight.current) quoteInFlight.current.controller.abort();
       quoteReqSeq.current += 1;
-      window.removeEventListener('focus', refreshIfActive);
-      window.removeEventListener('online', refreshIfActive);
-      document.removeEventListener('visibilitychange', refreshIfActive);
     };
   }, [id, networkState, refreshQuote]);
+
+  // The detail request is also a price-change signal. If an admin/partner
+  // changes the base price while this screen is open, re-quote immediately
+  // instead of waiting for the polling interval. Including the raw price also
+  // covers legacy documents whose old update did not populate updatedAt.
+  const roomPriceRevision = `${String(roomType?.updatedAt || '')}|${String(roomType?.pricePerNight || '')}`;
+  useEffect(() => {
+    if (!roomPriceRevision || !id) return;
+    void refreshQuote({ background: true });
+  }, [id, refreshQuote, roomPriceRevision]);
 
   useEffect(() => {
     const unsubscribe = subscribeAppEvent('listing:changed', () => {
@@ -588,7 +588,7 @@ const RoomTypeDetail = () => {
     isRequestSubmitted ||
     isRequestedQuantityUnavailable ||
     (mustAcceptPropertyTerms && !propertyTermsAccepted) ||
-    (canShowRoomPrices && (!activeQuote || quoteStatus === 'loading' || quoteStatus === 'error' || quoteStatus === 'expired'))
+    (canShowRoomPrices && (!activeQuote || quoteStatus === 'loading' || quoteStatus === 'error'))
   );
   const checkInAvailability = checkIn ? availabilityByDate.get(checkIn) : undefined;
   const checkOutAvailability = checkOut ? availabilityByDate.get(checkOut) : undefined;
@@ -631,8 +631,9 @@ const RoomTypeDetail = () => {
       return isDharamshala ? 'Submitting request...' : 'Opening payment gateway...';
     }
     if (canShowRoomPrices && quoteNeedsAcceptance) return 'Review updated total';
-    if (canShowRoomPrices && quoteLoading && !activeQuote) return 'Verifying latest price...';
-    if (canShowRoomPrices && quoteError && !activeQuote) return 'Reconnect to verify price';
+    if (canShowRoomPrices && (!activeQuote || quoteLoading)) {
+      return quoteError ? 'Retry loading price' : 'Loading room price...';
+    }
     if (isDharamshala) {
       return 'Submit Free Room Request';
     }
@@ -712,7 +713,7 @@ const RoomTypeDetail = () => {
     const ok = validateBookingForm();
     if (!ok) return;
     if (canShowRoomPrices && !activeQuote) {
-      toast.error('The latest price is still being verified. Please wait a moment and try again.');
+      void refreshQuote({ background: false });
       return;
     }
     if (canShowRoomPrices && quoteNeedsAcceptance) {
@@ -750,7 +751,7 @@ const RoomTypeDetail = () => {
         });
         bookingQuote = quoteRes.data?.data;
         if (!bookingQuote || !Number.isFinite(Number(bookingQuote.totalAmount))) {
-          throw new Error('The current booking quote could not be verified. Please try again.');
+          throw new Error('The current booking price could not be loaded. Please try again.');
         }
         const displayedTotal = Math.round(total);
         setServerQuote(bookingQuote);
@@ -827,20 +828,40 @@ const RoomTypeDetail = () => {
         name: 'Vrindavan Sarthi',
         description: `${hotel.name} - ${roomType.name}`,
         order_id: order.id,
-        image: '/logo.png',
+        image: absoluteAssetUrl(DEFAULT_OG_IMAGE),
         prefill: {
           name: customerFullName,
           email: customerEmail,
           contact: String(customerMobile || '').replace(/\D/g, '') || String(supportDigits || '').replace(/\D/g, ''),
+          method: 'upi',
+        },
+        // Put UPI first while retaining Razorpay's normal fallback methods.
+        // Razorpay still honours the payment methods enabled for this account.
+        config: {
+          display: {
+            blocks: {
+              preferred: {
+                name: 'Pay with UPI',
+                instruments: [{ method: 'upi' }],
+              },
+            },
+            sequence: ['block.preferred'],
+            preferences: { show_default_blocks: true },
+          },
         },
         notes: {
           bookingId: pendingBooking.bookingId,
           roomType: roomType.name,
         },
         theme: {
-          color: '#8a1f2d',
+          color: '#1f5f50',
+          backdrop_color: '#f7f4eb',
         },
         modal: {
+          backdropclose: false,
+          escape: true,
+          handleback: true,
+          confirm_close: true,
           ondismiss: async () => {
             await markRazorpayAttemptFailed('dismissed');
             setIsStartingPayment(false);
@@ -890,9 +911,9 @@ const RoomTypeDetail = () => {
           // Keep the original startup error visible to the customer.
         }
       }
-      toast.error(!quotationVerified
-        ? 'Unable to verify the latest price. Please reconnect and try again.'
-        : (err?.response?.data?.message || err?.message || 'Unable to start Razorpay payment'));
+      if (quotationVerified) {
+        toast.error(err?.response?.data?.message || err?.message || 'Unable to start Razorpay payment');
+      }
       setIsStartingPayment(false);
     }
   };
@@ -1280,8 +1301,11 @@ const RoomTypeDetail = () => {
                         </div>
                       </div>
                     ) : (
-                      <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-3 text-xs font-medium text-amber-900">
-                        Verifying the latest price from the server…
+                      <div className="rounded-xl border border-brand-gold/25 bg-brand-cream/60 px-3 py-3 text-xs font-medium text-foreground">
+                        <div className="flex items-center gap-2">
+                          <span className="h-2 w-2 animate-pulse rounded-full bg-brand-gold" aria-hidden="true" />
+                          <span>Loading room price…</span>
+                        </div>
                       </div>
                     ))}
 
@@ -1411,7 +1435,7 @@ const RoomTypeDetail = () => {
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Amount</p>
             <p className="phase3-money text-lg font-bold text-slate-900 leading-tight">
-              {canShowRoomPrices && !isDharamshala ? (quoteVerified ? `Rs. ${total.toLocaleString('en-IN')}` : 'Verifying price…') : isDharamshala ? 'Free Request' : 'Price on request'}
+              {canShowRoomPrices && !isDharamshala ? (quoteVerified ? `Rs. ${total.toLocaleString('en-IN')}` : 'Loading price…') : isDharamshala ? 'Free Request' : 'Price on request'}
               {canShowRoomPrices && !isDharamshala && <span className="text-[11px] font-normal text-slate-500 ml-1">({nights}N)</span>}
             </p>
           </div>

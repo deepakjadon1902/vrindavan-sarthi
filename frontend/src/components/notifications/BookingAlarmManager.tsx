@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellRing, Check, MonitorSmartphone, Settings, Volume2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { api, withAuth } from '@/lib/api';
 import type { User } from '@/types/auth.types';
@@ -52,6 +52,13 @@ type Props = {
 const pollMs = 15_000;
 const alarmSoundPath = '/alarm.mp3';
 const alarmEventTypes = new Set(['BOOKING_CONFIRMED', 'DHARAMSHALA_PROPERTY_REVIEW', 'BOOKING_REQUIRES_ACTION']);
+const nativeAlarmChannelId = 'booking_alarm';
+
+type NativeBookingAlarmPlugin = {
+  show(options: { title: string; body: string; notificationId: string }): Promise<void>;
+};
+
+const NativeBookingAlarm = registerPlugin<NativeBookingAlarmPlugin>('BookingAlarm');
 
 const getDeviceId = () => {
   const key = 'vvs_notification_device_id';
@@ -306,11 +313,18 @@ const BookingAlarmManager = ({ token, user, enabled = true, viewPath, onNewBooki
     let active = true;
     const setupNativePush = async () => {
       try {
-        const permission = await PushNotifications.checkPermissions();
+        let permission = await PushNotifications.checkPermissions();
+        // Android 13+ starts in a prompt state. The old flow only checked the
+        // permission and waited for a desktop-only settings button, so the
+        // native APK never registered with FCM on a fresh install. Ask once on
+        // the authenticated partner/admin surface, then register immediately.
+        if (permission.receive !== 'granted' && permission.receive !== 'denied') {
+          permission = await PushNotifications.requestPermissions();
+        }
         if (!active) return;
         setPermissionStatus(permission.receive === 'granted' ? 'granted' : permission.receive === 'denied' ? 'denied' : 'default');
         await PushNotifications.createChannel({
-          id: 'booking_alerts',
+          id: nativeAlarmChannelId,
           name: 'Booking alerts',
           description: 'Confirmed bookings and important partner operations',
           importance: 4,
@@ -322,7 +336,12 @@ const BookingAlarmManager = ({ token, user, enabled = true, viewPath, onNewBooki
         const registrationError = await PushNotifications.addListener('registrationError', () => {
           toast.error('Native booking alerts could not be registered on this device.');
         });
-        const received = await PushNotifications.addListener('pushNotificationReceived', () => {
+        const received = await PushNotifications.addListener('pushNotificationReceived', (notification) => {
+          void NativeBookingAlarm.show({
+            title: notification.title || String(notification.data?.title || 'Vrindavan Sarthi booking alert'),
+            body: notification.body || String(notification.data?.body || 'A booking notification is waiting.'),
+            notificationId: notification.id || String(notification.data?.notificationId || Date.now()),
+          }).catch(() => undefined);
           void loadNotifications();
         });
         const action = await PushNotifications.addListener('pushNotificationActionPerformed', () => {
@@ -374,7 +393,7 @@ const BookingAlarmManager = ({ token, user, enabled = true, viewPath, onNewBooki
         setPermissionStatus(nextStatus);
         if (nextStatus === 'granted') {
           await PushNotifications.createChannel({
-            id: 'booking_alerts',
+            id: nativeAlarmChannelId,
             name: 'Booking alerts',
             description: 'Confirmed bookings and important partner operations',
             importance: 4,
